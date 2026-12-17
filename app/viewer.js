@@ -30,7 +30,8 @@ const THUMB_W = 176;
 const WHEEL_GAP_MS = 28;
 const WHEEL_STEP = 50; // 이만큼 모이면 한 쪽
 const EDGE_W = 56; // 왼쪽 호버 폭
-const TURN_SHIFT = 18; // 넘길 때 밀리는 거리(px)
+const TURN_SHIFT = 0; // 넘길 때 밀리는 거리(px). 0 = 제자리에서 바로 @user
+const TURN_FADE_MS = 120;
 const PREFS_KEY = 'nk-prefs';
 const TILT_MAX = 15;
 const HL_W = 16; // pt
@@ -186,6 +187,7 @@ function layout() {
   textEl.style.setProperty('--scale-factor', s);
   ocrEl.style.setProperty('--s', s);
   ink.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
+  body.classList.toggle('fit', S.z <= 1);
   for (const n of notesEl.children) n.style.rotate = -g.th + 'deg';
   if (document.activeElement !== $('zoomIn')) $('zoomIn').value = Math.round(S.z * 100) + '%';
 }
@@ -224,7 +226,7 @@ async function show(p, dir = 0) {
     drawText();
     drawInk();
     if (dir && !S.noAnim && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      pageEl.animate([{ opacity: 0.35, translate: `0 ${dir * TURN_SHIFT}px` }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(0.32,0.72,0,1)' });
+      pageEl.animate([{ opacity: 0.55, translate: `0 ${dir * TURN_SHIFT}px` }, { opacity: 1, translate: '0 0' }], { duration: TURN_FADE_MS, easing: 'ease-out' });
     }
     badge(`${p} / ${S.n}`);
     saveSoon();
@@ -846,6 +848,7 @@ async function openPath(p) {
   host.win('title', res.name + ' — 넘김');
   body.classList.remove('empty');
   $('toast').classList.remove('on');
+  chrome(); // 쪽을 그리기 전에 막대 · 목록 자리를 잡음
   await show(clamp(saved.page || 1, 1, S.n));
   buildThumbs();
   holdBar(2600);
@@ -1170,7 +1173,7 @@ window.addEventListener('wheel', (e) => {
 // ── 글쇠 ──
 let digits = '', digitsT = 0;
 window.addEventListener('keydown', (e) => {
-  const inField = e.target.matches('input, textarea');
+  const inField = !!e.target.matches?.('input, textarea');
   const k = e.key;
   if (e.ctrlKey || e.metaKey) {
     const c = k.toLowerCase();

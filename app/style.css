@@ -54,6 +54,8 @@ button, input, textarea { font: inherit; color: inherit; }
   will-change: transform;
 }
 body:not(.fs) #stage { top: var(--bar-h); }
+body.fit #stage { overflow: hidden; } /* 맞춤 배율: 넘김 전환이 스크롤 막대를 만들지 않게 */
+body:not(.fit) #box { overflow: clip; }
 #stage::-webkit-scrollbar { width: 10px; height: 10px; }
 #stage::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 5px; }
 #box { position: relative; flex: none; margin: auto; }
