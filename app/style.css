@@ -53,6 +53,7 @@ button, input, textarea { font: inherit; color: inherit; }
   transition: transform var(--t-move) var(--ease);
   will-change: transform;
 }
+body:not(.fs) #stage { top: var(--bar-h); }
 #stage::-webkit-scrollbar { width: 10px; height: 10px; }
 #stage::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 5px; }
 #box { position: relative; flex: none; margin: auto; }
@@ -247,7 +248,7 @@ body.drop #start .card, body.drop #stage { opacity: 0.45; }
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   opacity: 0; transition: opacity var(--t-fade) ease; font-variant-numeric: tabular-nums;
 }
-#badge { bottom: 18px; }
+#badge { bottom: 18px; left: calc(50% + var(--slide-cx, 0px)); transition: opacity var(--t-fade) ease, left var(--t-move) var(--ease); }
 #toast { top: calc(var(--bar-h) + 14px); max-width: 80vw; }
 #badge.on, #toast.on { opacity: 1; }
 #laser {

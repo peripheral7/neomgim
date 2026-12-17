@@ -106,7 +106,9 @@ function geom(vp, p) {
   const c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r));
   return { w: vp.width, h: vp.height, th, bw: vp.width * c + vp.height * s, bh: vp.width * s + vp.height * c };
 }
-const fitScale = (g) => Math.min(window.innerWidth / g.bw, window.innerHeight / g.bh);
+// 창 모드: 막대가 늘 떠 있어 그 아래에 맞춤
+const stageH = () => window.innerHeight - (S.fs ? 0 : BAR_H);
+const fitScale = (g) => Math.min(window.innerWidth / g.bw, stageH() / g.bh);
 
 // ── 그리기 ──
 function renderCanvas(page, vp, s) {
@@ -185,7 +187,7 @@ async function show(p, dir = 0) {
     if (dir && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       pageEl.animate([{ opacity: 0.35, translate: `${dir * 18}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(0.32,0.72,0,1)' });
     }
-    if (!body.classList.contains('bar-on')) badge(`${p} / ${S.n}`);
+    badge(`${p} / ${S.n}`);
     saveSoon();
   }
   for (const q of [p + 1, p - 1]) {
@@ -578,7 +580,7 @@ let barT = 0, railT = 0;
 function chrome() {
   const popOpen = POPS.some((p) => !$(p).hidden);
   const drawTool = S.tool && S.tool !== 'laser';
-  const barOn = !S.pdf || S.barHover || popOpen || drawTool || Date.now() < S.barHold;
+  const barOn = !S.fs || !S.pdf || S.barHover || popOpen || drawTool || Date.now() < S.barHold;
   const railOn = !!S.pdf && (S.railPin || S.railHover);
   body.classList.toggle('bar-on', barOn);
   const was = body.classList.contains('rail-on');
@@ -589,11 +591,12 @@ function chrome() {
     markThumb(true);
     thumbs.style.scrollBehavior = s;
   }
-  const W = window.innerWidth, H = window.innerHeight;
-  const rw = railOn ? RAIL_W : 0, bh = barOn && S.pdf ? BAR_H : 0;
+  const W = window.innerWidth, H = stageH();
+  const rw = railOn ? RAIL_W : 0, bh = barOn && S.pdf && S.fs ? BAR_H : 0;
   const sc = Math.min((W - rw) / W, (H - bh) / H);
   stage.style.setProperty('--sc', sc);
   stage.style.setProperty('--tx', rw / 2 + 'px');
+  body.style.setProperty('--slide-cx', rw / 2 + 'px'); // 슬라이드 가운데
   stage.style.setProperty('--ty', bh / 2 + 'px');
 }
 function holdBar(ms = 0) {
