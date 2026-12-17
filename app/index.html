@@ -33,6 +33,7 @@
 
 <header id="bar">
   <div class="grp">
+    <button class="ib" id="bRail" data-ico="rail" title="쪽 목록 고정 (T)" aria-pressed="false"></button>
     <button class="ib" id="bOpen" data-ico="open" title="열기 (Ctrl+O)"></button>
     <span id="fname"></span>
   </div>
@@ -43,14 +44,14 @@
   </div>
   <div class="grp doc">
     <button class="ib" id="bZoomOut" data-ico="minus" title="작게 (Ctrl+−)"></button>
-    <button class="tb" id="bFit" title="화면에 맞추기 (Ctrl+0)">100%</button>
+    <input id="zoomIn" class="num" inputmode="numeric" title="배율 입력 · 화면 맞춤 (Ctrl+0)" aria-label="배율">
     <button class="ib" id="bZoomIn" data-ico="plus" title="크게 (Ctrl++)"></button>
   </div>
   <div class="grp doc">
     <button class="ib" id="bRot" data-ico="rotate" title="90° 돌리기 (R)"></button>
     <button class="ib" id="bTilt" data-ico="tilt" title="기울기 바로잡기 (G)"></button>
   </div>
-  <div class="spacer" id="dragGap" title="끌어서 창 옮기기"></div>
+  <div class="spacer" id="dragGap"></div>
   <div class="grp doc tools right">
     <button class="ib" data-tool="hl" data-ico="hl" title="형광펜 (H)"></button>
     <button class="ib" data-tool="pen" data-ico="pen" title="펜 (P)"></button>
@@ -64,6 +65,7 @@
     <button class="ib" id="bOcr" data-ico="ocr" title="글자 인식 (O)"></button>
     <button class="ib" id="bSave" data-ico="save" title="표시를 넣어 저장 (Ctrl+S)"></button>
     <button class="ib" id="bPrint" data-ico="print" title="인쇄 (Ctrl+P)"></button>
+    <button class="ib" id="bSet" data-ico="gear" title="설정"></button>
     <button class="ib" id="bFs" data-ico="fs" title="전체 화면 (F5)"></button>
   </div>
   <div class="grp win">
@@ -89,7 +91,7 @@
 
 <div class="pop" id="findPop" hidden>
   <div class="row">
-    <input id="findIn" type="search" placeholder="찾을 말" aria-label="찾을 말">
+    <input id="findIn" type="search" placeholder="찾을 내용" aria-label="찾을 내용">
     <output id="findCount"></output>
     <button class="ib" id="findPrev" data-ico="prev" title="앞 결과 (Shift+Enter)"></button>
     <button class="ib" id="findNext" data-ico="next" title="다음 결과 (Enter)"></button>
@@ -103,6 +105,11 @@
     <button class="tb" id="ocrAll">모든 쪽 읽기</button>
   </div>
   <div class="row"><button class="tb" id="ocrCopy">이 쪽 글자 복사</button></div>
+</div>
+
+<div class="pop" id="setPop" hidden>
+  <label class="row chk"><input type="checkbox" id="optNoAnim"> 애니메이션 끄기</label>
+  <label class="row chk"><input type="checkbox" id="optPin"> 쪽 목록 고정</label>
 </div>
 
 <div class="pop" id="notePop" hidden>
@@ -126,6 +133,7 @@
   </div>
 </section>
 
+<div id="tip" role="tooltip" hidden></div>
 <div id="badge" aria-live="polite"></div>
 <div id="toast" role="status"></div>
 <div id="laser" hidden></div>

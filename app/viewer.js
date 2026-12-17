@@ -27,7 +27,11 @@ const ZOOM_STEP = 1.2;
 const MAX_CANVAS_PX = 20e6;
 const CACHE_MAX = 6;
 const THUMB_W = 176;
-const WHEEL_GAP_MS = 170;
+const WHEEL_GAP_MS = 28;
+const WHEEL_STEP = 50; // 이만큼 모이면 한 쪽
+const EDGE_W = 56; // 왼쪽 호버 폭
+const TURN_SHIFT = 18; // 넘길 때 밀리는 거리(px)
+const PREFS_KEY = 'nk-prefs';
 const TILT_MAX = 15;
 const HL_W = 16; // pt
 const PEN_W = 2.2;
@@ -38,7 +42,7 @@ const OCR_PX = 2600; // 긴 변
 const OCR_MIN_CONF = 50;
 const OCR_FONT = 0.82; // 줄 높이 대비 글자
 const NATIVE_TEXT_MIN = 20; // 이만큼 글자가 있으면 건너뜀
-const POPS = ['tiltPop', 'findPop', 'ocrPop'];
+const POPS = ['tiltPop', 'findPop', 'ocrPop', 'setPop'];
 const COLORS = {
   hl: ['#ffd60a', '#32d74b', '#64d2ff', '#ff9f0a', '#ff6482'],
   pen: ['#ff453a', '#0a84ff', '#30d158', '#1c1c1e', '#ffffff'],
@@ -61,6 +65,8 @@ const ICONS = {
   print: '<path d="M7 8V4h10v4"/><rect x="3.5" y="8" width="17" height="8.5" rx="1.5"/><path d="M7 14h10v6H7z"/>',
   fs: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   pin: '<path d="M9 3.5h6l-1 5.5 3 3v1.5H7V12l3-3z"/><path d="M12 13.5V21"/>',
+  rail: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9 5v14"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
   wmin: '<path d="M4 12h16"/>',
   wmax: '<rect x="4.5" y="4.5" width="15" height="15"/>',
   wclose: '<path d="m5 5 14 14M19 5 5 19"/>',
@@ -72,18 +78,46 @@ for (const el of document.querySelectorAll('[data-ico]')) {
   if (el.title && !el.getAttribute('aria-label')) el.setAttribute('aria-label', el.title);
 }
 
+// 안내 풍선: 바로 뜸
+for (const el of document.querySelectorAll('[title]')) {
+  if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', el.title);
+  el.dataset.tip = el.title;
+  el.removeAttribute('title');
+}
+const tipEl = document.getElementById('tip');
+let tipFor = null;
+function showTip(el) {
+  if (el === tipFor) return;
+  tipFor = el;
+  if (!el) { tipEl.hidden = true; return; }
+  const m = el.dataset.tip.match(/^(.*?)\s*\(([^)]+)\)$/);
+  const label = document.createElement('span');
+  label.textContent = m ? m[1] : el.dataset.tip;
+  tipEl.replaceChildren(label);
+  if (m) { const k = document.createElement('kbd'); k.textContent = m[2]; tipEl.append(k); }
+  tipEl.hidden = false;
+  const r = el.getBoundingClientRect(), t = tipEl.getBoundingClientRect();
+  const below = r.bottom + 8 + t.height < window.innerHeight;
+  tipEl.style.left = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), window.innerWidth - t.width - 8) + 'px';
+  tipEl.style.top = (below ? r.bottom + 8 : r.top - t.height - 8) + 'px';
+}
+document.addEventListener('pointerover', (e) => showTip(e.target.closest?.('[data-tip]') || null));
+document.addEventListener('pointerdown', () => showTip(null), true);
+document.addEventListener('pointerleave', () => showTip(null));
+
 // ── 상태 ──
 const S = {
   pdf: null, path: null, name: '', n: 0, p: 1, z: 1,
   rotAll: 0, rotPage: {}, tiltAll: 0, tiltPage: {}, annots: {},
   tool: null, color: { hl: COLORS.hl[0], pen: COLORS.pen[0] },
-  fs: false, railPin: false, railHover: false, barHover: false, barHold: 0,
+  fs: false, railPin: false, noAnim: false, railHover: false, barHover: false, barHold: 0,
 };
 let cur = null; // 지금 보이는 쪽 {p, page, vp, g, s}
 let showTok = 0;
 let textTask = null;
 const pages = new Map();
 const canvases = new Map(); // key → Promise<canvas>
+const rendering = new Map(); // key → {task, p}
 const history = [];
 
 const stage = $('stage'), box = $('box'), pageEl = $('page'), canvasHost = $('canvasHost');
@@ -108,7 +142,9 @@ function geom(vp, p) {
 }
 // 창 모드: 막대가 늘 떠 있어 그 아래에 맞춤
 const stageH = () => window.innerHeight - (S.fs ? 0 : BAR_H);
-const fitScale = (g) => Math.min(window.innerWidth / g.bw, stageH() / g.bh);
+// 목록 고정: 목록 옆 영역에 맞춤
+const stageW = () => window.innerWidth - (S.railPin && S.pdf ? RAIL_W : 0);
+const fitScale = (g) => Math.min(stageW() / g.bw, stageH() / g.bh);
 
 // ── 그리기 ──
 function renderCanvas(page, vp, s) {
@@ -127,7 +163,8 @@ function renderCanvas(page, vp, s) {
   canvas.width = Math.round(view.width);
   canvas.height = Math.round(view.height);
   const task = page.render({ canvasContext: canvas.getContext('2d', { alpha: false }), canvas, viewport: view });
-  const pr = task.promise.then(() => canvas);
+  rendering.set(key, { task, p: page.pageNumber });
+  const pr = task.promise.then(() => canvas).finally(() => rendering.delete(key));
   pr.catch(() => canvases.delete(key));
   canvases.set(key, pr);
   for (const k0 of canvases.keys()) {
@@ -150,7 +187,7 @@ function layout() {
   ocrEl.style.setProperty('--s', s);
   ink.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
   for (const n of notesEl.children) n.style.rotate = -g.th + 'deg';
-  $('bFit').textContent = Math.round(S.z * 100) + '%';
+  if (document.activeElement !== $('zoomIn')) $('zoomIn').value = Math.round(S.z * 100) + '%';
 }
 
 async function show(p, dir = 0) {
@@ -163,6 +200,7 @@ async function show(p, dir = 0) {
   $('bPrev').disabled = p <= 1;
   $('bNext').disabled = p >= S.n;
   markThumb();
+  for (const r of rendering.values()) if (Math.abs(r.p - p) > 1) r.task.cancel(); // 지나친 쪽 그리기 멈춤
   const page = await getPage(p);
   if (tok !== showTok) return;
   const vp = page.getViewport({ scale: 1 });
@@ -172,6 +210,7 @@ async function show(p, dir = 0) {
   try {
     canvas = await renderCanvas(page, vp, s);
   } catch (e) {
+    if (tok !== showTok || e?.name === 'RenderingCancelledException') return;
     console.error(e);
     toast('이 쪽을 그리지 못했어요');
     return;
@@ -184,8 +223,8 @@ async function show(p, dir = 0) {
     closeNote();
     drawText();
     drawInk();
-    if (dir && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      pageEl.animate([{ opacity: 0.35, translate: `${dir * 18}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(0.32,0.72,0,1)' });
+    if (dir && !S.noAnim && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      pageEl.animate([{ opacity: 0.35, translate: `0 ${dir * TURN_SHIFT}px` }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(0.32,0.72,0,1)' });
     }
     badge(`${p} / ${S.n}`);
     saveSoon();
@@ -591,12 +630,13 @@ function chrome() {
     markThumb(true);
     thumbs.style.scrollBehavior = s;
   }
-  const W = window.innerWidth, H = stageH();
-  const rw = railOn ? RAIL_W : 0, bh = barOn && S.pdf && S.fs ? BAR_H : 0;
+  const W = stageW(), H = stageH();
+  body.classList.toggle('pin', S.railPin);
+  const rw = railOn && !S.railPin ? RAIL_W : 0, bh = barOn && S.pdf && S.fs ? BAR_H : 0;
   const sc = Math.min((W - rw) / W, (H - bh) / H);
   stage.style.setProperty('--sc', sc);
   stage.style.setProperty('--tx', rw / 2 + 'px');
-  body.style.setProperty('--slide-cx', rw / 2 + 'px'); // 슬라이드 가운데
+  body.style.setProperty('--slide-cx', (railOn ? RAIL_W : 0) / 2 + 'px'); // 슬라이드 가운데
   stage.style.setProperty('--ty', bh / 2 + 'px');
 }
 function holdBar(ms = 0) {
@@ -617,27 +657,44 @@ function railHover(on) {
   if (on) { S.railHover = true; chrome(); }
   else railT = setTimeout(() => { S.railHover = false; chrome(); }, RAIL_HIDE_MS);
 }
-$('edge').addEventListener('pointerenter', () => railHover(true));
-$('rail').addEventListener('pointerenter', () => railHover(true));
-$('rail').addEventListener('pointerleave', () => railHover(false));
-$('edge').addEventListener('pointerleave', (e) => { if (!$('rail').contains(e.relatedTarget)) railHover(false); });
-$('railPin').addEventListener('click', () => togglePin());
-function togglePin() {
-  S.railPin = !S.railPin;
-  $('railPin').setAttribute('aria-pressed', S.railPin);
-  chrome();
+let railWant = false;
+function railNear(e) {
+  const want = !!e.target.closest?.('#rail') || (e.clientX < EDGE_W && e.clientY > BAR_H && !e.buttons && !e.target.closest?.('.pop'));
+  if (want === railWant) return;
+  railWant = want;
+  railHover(want);
 }
+function savePrefs() { localStorage.setItem(PREFS_KEY, JSON.stringify({ railPin: S.railPin, noAnim: S.noAnim })); }
+function applyPrefs() {
+  for (const id of ['railPin', 'bRail']) { $(id).setAttribute('aria-pressed', S.railPin); }
+  $('optPin').checked = S.railPin;
+  $('optNoAnim').checked = S.noAnim;
+  body.classList.toggle('no-anim', S.noAnim);
+  chrome();
+  refit();
+}
+function togglePin(on = !S.railPin) {
+  S.railPin = on;
+  savePrefs();
+  applyPrefs();
+}
+$('railPin').addEventListener('click', () => togglePin());
+$('bRail').addEventListener('click', () => togglePin());
+$('optPin').addEventListener('change', (e) => togglePin(e.target.checked));
+$('optNoAnim').addEventListener('change', (e) => { S.noAnim = e.target.checked; savePrefs(); applyPrefs(); });
+$('bSet').addEventListener('click', () => openPop('setPop', $('bSet')));
 
 let idleT = 0;
 window.addEventListener('pointermove', (e) => {
   const overBar = e.clientY < TOP_ZONE || !!e.target.closest?.('#bar, .pop');
   if (overBar !== S.barHover || overBar) barHover(overBar);
+  railNear(e);
   if (S.tool === 'laser') $('laser').style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
   body.classList.remove('idle');
   clearTimeout(idleT);
   idleT = setTimeout(() => body.classList.add('idle'), IDLE_MS);
 });
-document.addEventListener('pointerleave', () => { barHover(false); railHover(false); });
+document.addEventListener('pointerleave', () => { barHover(false); railWant = false; railHover(false); });
 
 // ── 표시 ──
 let badgeT = 0, toastT = 0;
@@ -1044,7 +1101,13 @@ $('bPrev').addEventListener('click', () => go(-1));
 $('bNext').addEventListener('click', () => go(1));
 $('bZoomIn').addEventListener('click', () => setZoom(S.z * ZOOM_STEP));
 $('bZoomOut').addEventListener('click', () => setZoom(S.z / ZOOM_STEP));
-$('bFit').addEventListener('click', () => setZoom(1));
+$('zoomIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { const n = parseFloat(e.target.value); if (n > 0) setZoom(n / 100); e.target.blur(); }
+  if (e.key === 'Escape') e.target.blur();
+  e.stopPropagation();
+});
+$('zoomIn').addEventListener('focus', (e) => { e.target.value = Math.round(S.z * 100); e.target.select(); });
+$('zoomIn').addEventListener('blur', (e) => { e.target.value = Math.round(S.z * 100) + '%'; });
 $('bPrint').addEventListener('click', printAll);
 $('bFs').addEventListener('click', () => host.win('fullscreen'));
 $('wMin').addEventListener('click', () => host.win('min'));
@@ -1098,7 +1161,7 @@ window.addEventListener('wheel', (e) => {
   const now = performance.now();
   if (now - wheelAt > 400) wheelAcc = 0;
   wheelAcc += dy;
-  if (Math.abs(wheelAcc) < 40 || now - wheelAt < WHEEL_GAP_MS) return;
+  if (Math.abs(wheelAcc) < WHEEL_STEP || now - wheelAt < WHEEL_GAP_MS) return;
   wheelAt = now;
   go(wheelAcc > 0 ? 1 : -1);
   wheelAcc = 0;
@@ -1163,7 +1226,8 @@ $('black').addEventListener('click', () => { $('black').hidden = true; });
 window.addEventListener('resize', () => { chrome(); refit(); });
 
 // ── 시작 ──
-chrome();
+try { Object.assign(S, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* 처음 */ }
+applyPrefs();
 loadRecent();
 host.win('state').then((st) => { if (st?.fullscreen) { S.fs = true; body.classList.add('fs'); } });
 host.initialFile().then((p) => p && openPath(p));

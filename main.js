@@ -90,7 +90,7 @@ function createWindow(file) {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 560,
+    minWidth: 760,
     minHeight: 400,
     frame: false,
     show: false,
