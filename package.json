@@ -21,5 +21,6 @@
   "devDependencies": {
     "electron": "^45.8.1",
     "rcedit": "^5.0.2"
-  }
+  },
+  "license": "MIT"
 }

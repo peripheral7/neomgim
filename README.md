@@ -93,3 +93,7 @@ npm run pack
 - 창 · 파일 · 저장: `main.js` · `preload.js`
 - 아이콘: `app/icon.svg` 를 고친 뒤 `node_modules\electron\dist\electron.exe build\make-icon.js`
 - 쓰는 것: Electron(MIT), PDF.js(Apache-2.0), pdf-lib(MIT), tesseract.js(Apache-2.0), Pretendard(OFL-1.1)
+
+## 라이선스
+
+MIT. 전문은 `LICENSE` 에 있습니다. 함께 묶이는 부품은 각자의 라이선스를 따릅니다.
