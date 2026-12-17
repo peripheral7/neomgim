@@ -1,0 +1,1167 @@
+// 넘김 — 화면 동작
+import * as pdfjs from '../node_modules/pdfjs-dist/build/pdf.min.mjs';
+
+import Tesseract from '../node_modules/tesseract.js/dist/tesseract.esm.min.js';
+
+const NM = new URL('../node_modules/', import.meta.url).href;
+const TESSDATA = new URL('../tessdata', import.meta.url).href;
+const PDFJS = new URL('../node_modules/pdfjs-dist/', import.meta.url).href;
+pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'build/pdf.worker.min.mjs';
+
+const host = window.host;
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+
+// ── 기준 값 ──
+const BAR_H = 48;
+const RAIL_W = 208;
+const TOP_ZONE = 56; // 막대 뜨는 높이
+const BAR_HIDE_MS = 600;
+const RAIL_HIDE_MS = 260;
+const IDLE_MS = 2200;
+const BADGE_MS = 1100;
+const TOAST_MS = 1800;
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 8;
+const ZOOM_STEP = 1.2;
+const MAX_CANVAS_PX = 20e6;
+const CACHE_MAX = 6;
+const THUMB_W = 176;
+const WHEEL_GAP_MS = 170;
+const TILT_MAX = 15;
+const HL_W = 16; // pt
+const PEN_W = 2.2;
+const ERASE_R = 9;
+const PRINT_SCALE = 2;
+const SAVE_MS = 400;
+const OCR_PX = 2600; // 긴 변
+const OCR_MIN_CONF = 50;
+const OCR_FONT = 0.82; // 줄 높이 대비 글자
+const NATIVE_TEXT_MIN = 20; // 이만큼 글자가 있으면 건너뜀
+const POPS = ['tiltPop', 'findPop', 'ocrPop'];
+const COLORS = {
+  hl: ['#ffd60a', '#32d74b', '#64d2ff', '#ff9f0a', '#ff6482'],
+  pen: ['#ff453a', '#0a84ff', '#30d158', '#1c1c1e', '#ffffff'],
+};
+
+const ICONS = {
+  open: '<path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9.5A1.5 1.5 0 0 0 19.5 8H12l-2-2.5H4.5A1.5 1.5 0 0 0 3 7z"/>',
+  prev: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+  next: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
+  minus: '<path d="M5 12h14"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  rotate: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
+  tilt: '<path d="M4 19h16"/><path d="M4 19 17 6"/><path d="M12 19a8 8 0 0 0-2.3-5.7"/>',
+  hl: '<path d="m14 4 6 6-8.5 8.5H7l-1.5-1.5v-4.5z"/><path d="M4 21h7"/>',
+  pen: '<path d="m4 20 1-4.5L16.5 4l3.5 3.5L8.5 19z"/><path d="m14 6.5 3.5 3.5"/>',
+  note: '<path d="M5 4.5h14v10l-5 5H5z"/><path d="M14 19.5v-5h5"/>',
+  erase: '<path d="m8.5 19.5-4-4a1.5 1.5 0 0 1 0-2.1l8.4-8.4a1.5 1.5 0 0 1 2.1 0l4.5 4.5a1.5 1.5 0 0 1 0 2.1l-7.9 7.9z"/><path d="M9 9.5 15 15.5M8.5 19.5H20"/>',
+  laser: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+  find: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  print: '<path d="M7 8V4h10v4"/><rect x="3.5" y="8" width="17" height="8.5" rx="1.5"/><path d="M7 14h10v6H7z"/>',
+  fs: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  pin: '<path d="M9 3.5h6l-1 5.5 3 3v1.5H7V12l3-3z"/><path d="M12 13.5V21"/>',
+  wmin: '<path d="M4 12h16"/>',
+  wmax: '<rect x="4.5" y="4.5" width="15" height="15"/>',
+  wclose: '<path d="m5 5 14 14M19 5 5 19"/>',
+  ocr: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8.5 9h7M12 9v6.5"/>',
+  save: '<path d="M5 4.5h11l3.5 3.5v11.5H5z"/><path d="M8 4.5v5h7v-5M8 19.5v-6h8v6"/>',
+};
+for (const el of document.querySelectorAll('[data-ico]')) {
+  el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[el.dataset.ico]}</svg>`;
+  if (el.title && !el.getAttribute('aria-label')) el.setAttribute('aria-label', el.title);
+}
+
+// ── 상태 ──
+const S = {
+  pdf: null, path: null, name: '', n: 0, p: 1, z: 1,
+  rotAll: 0, rotPage: {}, tiltAll: 0, tiltPage: {}, annots: {},
+  tool: null, color: { hl: COLORS.hl[0], pen: COLORS.pen[0] },
+  fs: false, railPin: false, railHover: false, barHover: false, barHold: 0,
+};
+let cur = null; // 지금 보이는 쪽 {p, page, vp, g, s}
+let showTok = 0;
+let textTask = null;
+const pages = new Map();
+const canvases = new Map(); // key → Promise<canvas>
+const history = [];
+
+const stage = $('stage'), box = $('box'), pageEl = $('page'), canvasHost = $('canvasHost');
+const ocrEl = $('ocr');
+const textEl = $('text'), ink = $('ink'), notesEl = $('notes');
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const r1 = (v) => Math.round(v * 10) / 10;
+const rotOf = (p) => (((S.rotAll + (S.rotPage[p] || 0)) % 360) + 360) % 360;
+const tiltOf = (p) => (p in S.tiltPage ? S.tiltPage[p] : S.tiltAll);
+
+function getPage(p) {
+  if (!pages.has(p)) pages.set(p, S.pdf.getPage(p));
+  return pages.get(p);
+}
+
+function geom(vp, p) {
+  const th = rotOf(p) + tiltOf(p);
+  const r = (th * Math.PI) / 180;
+  const c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r));
+  return { w: vp.width, h: vp.height, th, bw: vp.width * c + vp.height * s, bh: vp.width * s + vp.height * c };
+}
+const fitScale = (g) => Math.min(window.innerWidth / g.bw, window.innerHeight / g.bh);
+
+// ── 그리기 ──
+function renderCanvas(page, vp, s) {
+  const dpr = window.devicePixelRatio || 1;
+  let k = s * dpr;
+  if (vp.width * vp.height * k * k > MAX_CANVAS_PX) k = Math.sqrt(MAX_CANVAS_PX / (vp.width * vp.height));
+  const key = `${page.pageNumber}|${Math.round(vp.width * k)}`;
+  if (canvases.has(key)) {
+    const v = canvases.get(key);
+    canvases.delete(key);
+    canvases.set(key, v);
+    return v;
+  }
+  const canvas = document.createElement('canvas');
+  const view = page.getViewport({ scale: k });
+  canvas.width = Math.round(view.width);
+  canvas.height = Math.round(view.height);
+  const task = page.render({ canvasContext: canvas.getContext('2d', { alpha: false }), canvas, viewport: view });
+  const pr = task.promise.then(() => canvas);
+  pr.catch(() => canvases.delete(key));
+  canvases.set(key, pr);
+  for (const k0 of canvases.keys()) {
+    if (canvases.size <= CACHE_MAX) break;
+    if (k0 !== key) canvases.delete(k0);
+  }
+  return pr;
+}
+
+function layout() {
+  if (!cur) return;
+  const { g, s } = cur;
+  box.style.width = g.bw * s + 'px';
+  box.style.height = g.bh * s + 'px';
+  pageEl.style.width = g.w * s + 'px';
+  pageEl.style.height = g.h * s + 'px';
+  pageEl.style.transform = `translate(-50%, -50%) rotate(${g.th}deg)`;
+  textEl.style.setProperty('--total-scale-factor', s);
+  textEl.style.setProperty('--scale-factor', s);
+  ocrEl.style.setProperty('--s', s);
+  ink.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
+  for (const n of notesEl.children) n.style.rotate = -g.th + 'deg';
+  $('bFit').textContent = Math.round(S.z * 100) + '%';
+}
+
+async function show(p, dir = 0) {
+  if (!S.pdf) return;
+  p = clamp(Math.round(p) || 1, 1, S.n);
+  const turned = !cur || cur.p !== p;
+  S.p = p;
+  const tok = ++showTok;
+  $('pgIn').value = p;
+  $('bPrev').disabled = p <= 1;
+  $('bNext').disabled = p >= S.n;
+  markThumb();
+  const page = await getPage(p);
+  if (tok !== showTok) return;
+  const vp = page.getViewport({ scale: 1 });
+  const g = geom(vp, p);
+  const s = fitScale(g) * S.z;
+  let canvas;
+  try {
+    canvas = await renderCanvas(page, vp, s);
+  } catch (e) {
+    console.error(e);
+    toast('이 쪽을 그리지 못했어요');
+    return;
+  }
+  if (tok !== showTok) return;
+  cur = { p, page, vp, g, s };
+  layout();
+  canvasHost.replaceChildren(canvas);
+  if (turned) {
+    closeNote();
+    drawText();
+    drawInk();
+    if (dir && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      pageEl.animate([{ opacity: 0.35, translate: `${dir * 18}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(0.32,0.72,0,1)' });
+    }
+    if (!body.classList.contains('bar-on')) badge(`${p} / ${S.n}`);
+    saveSoon();
+  }
+  for (const q of [p + 1, p - 1]) {
+    if (q < 1 || q > S.n) continue;
+    getPage(q).then((pg) => {
+      if (tok !== showTok) return;
+      const v = pg.getViewport({ scale: 1 });
+      renderCanvas(pg, v, fitScale(geom(v, q)) * S.z).catch(() => {});
+    });
+  }
+}
+
+let refitT = 0;
+function refit() {
+  if (!cur) return;
+  cur.g = geom(cur.vp, cur.p);
+  cur.s = fitScale(cur.g) * S.z;
+  layout();
+  clearTimeout(refitT);
+  refitT = setTimeout(() => show(S.p), 140);
+}
+
+const go = (d) => { const q = clamp(S.p + d, 1, S.n); if (q !== S.p) show(q, d > 0 ? 1 : -1); };
+function setZoom(z) {
+  S.z = clamp(z, ZOOM_MIN, ZOOM_MAX);
+  if (Math.abs(S.z - 1) < 0.04) S.z = 1;
+  refit();
+}
+
+// ── 글자 겹 · 찾기 ──
+const find = { q: '', hits: [], i: -1, texts: new Map(), native: new Map(), tok: 0 };
+
+async function drawText() {
+  textTask?.cancel();
+  textEl.replaceChildren();
+  ocrEl.replaceChildren();
+  if (!cur) return;
+  const mine = cur;
+  const ocrDivs = drawOcr(mine);
+  const tl = new pdfjs.TextLayer({ textContentSource: mine.page.streamTextContent(), container: textEl, viewport: mine.vp });
+  textTask = tl;
+  try {
+    await tl.render();
+  } catch {
+    return;
+  }
+  if (cur !== mine) return;
+  markHits([...tl.textDivs, ...ocrDivs]);
+}
+
+function markHits(divs) {
+  if (!find.q) return;
+  const q = find.q.toLowerCase();
+  let k = 0;
+  const curHit = find.hits[find.i];
+  for (const div of divs) {
+    const t = div.textContent;
+    const low = t.toLowerCase();
+    let at = low.indexOf(q);
+    if (at < 0) continue;
+    const frag = document.createDocumentFragment();
+    let from = 0;
+    while (at >= 0) {
+      frag.append(t.slice(from, at));
+      const m = document.createElement('mark');
+      m.textContent = t.slice(at, at + q.length);
+      if (curHit && curHit.p === cur.p && curHit.k === k) m.className = 'cur';
+      frag.append(m);
+      k++;
+      from = at + q.length;
+      at = low.indexOf(q, from);
+    }
+    frag.append(t.slice(from));
+    div.replaceChildren(frag);
+  }
+}
+
+async function pageItems(p) {
+  if (!find.texts.has(p)) {
+    const page = await getPage(p);
+    const tc = await page.getTextContent();
+    const native = tc.items.map((it) => (it.str || '').toLowerCase());
+    find.native.set(p, native.join('').replace(/\s/g, '').length);
+    find.texts.set(p, [...native, ...(ocr.data[p]?.lines || []).map((l) => l.t.toLowerCase())]);
+  }
+  return find.texts.get(p);
+}
+
+async function runFind(q) {
+  const tok = ++find.tok;
+  find.q = q.trim();
+  find.hits = [];
+  find.i = -1;
+  $('findCount').textContent = '';
+  if (!find.q || !S.pdf) { drawText(); return; }
+  const low = find.q.toLowerCase();
+  for (let p = 1; p <= S.n; p++) {
+    const items = await pageItems(p);
+    if (tok !== find.tok) return;
+    let k = 0;
+    for (const str of items) {
+      let at = str.indexOf(low);
+      while (at >= 0) { find.hits.push({ p, k: k++ }); at = str.indexOf(low, at + low.length); }
+    }
+  }
+  if (!find.hits.length) { $('findCount').textContent = '없음'; drawText(); return; }
+  const first = find.hits.findIndex((h) => h.p >= S.p);
+  stepFind(0, first < 0 ? 0 : first);
+}
+
+function stepFind(d, at) {
+  const n = find.hits.length;
+  if (!n) return;
+  find.i = at != null ? at : (find.i + d + n) % n;
+  $('findCount').textContent = `${find.i + 1} / ${n}`;
+  const h = find.hits[find.i];
+  if (h.p !== S.p) show(h.p, h.p > S.p ? 1 : -1);
+  else drawText();
+}
+
+// ── 형광펜 · 펜 · 메모 ──
+const list = (p) => (S.annots[p] ||= []);
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+function pathD(pts) {
+  if (pts.length < 4) return `M${pts[0]} ${pts[1]}l0.01 0`;
+  let d = `M${pts[0]} ${pts[1]}`;
+  if (pts.length === 4) return d + `L${pts[2]} ${pts[3]}`;
+  for (let i = 2; i < pts.length - 2; i += 2) {
+    d += `Q${pts[i]} ${pts[i + 1]} ${r1((pts[i] + pts[i + 2]) / 2)} ${r1((pts[i + 1] + pts[i + 3]) / 2)}`;
+  }
+  return d + `L${pts[pts.length - 2]} ${pts[pts.length - 1]}`;
+}
+
+function strokeEl(a) {
+  const el = document.createElementNS(SVGNS, 'path');
+  el.setAttribute('d', pathD(a.pts));
+  el.setAttribute('stroke', a.c);
+  el.setAttribute('stroke-width', a.w);
+  if (a.t === 'hl') el.setAttribute('class', 'hl');
+  return el;
+}
+
+function drawInk() {
+  ink.replaceChildren();
+  notesEl.replaceChildren();
+  if (!cur) return;
+  for (const a of list(cur.p)) {
+    if (a.t === 'note') notesEl.append(noteEl(a));
+    else ink.append(strokeEl(a));
+  }
+}
+
+function noteEl(a) {
+  const b = document.createElement('button');
+  b.className = 'note';
+  b.style.left = (a.x / cur.g.w) * 100 + '%';
+  b.style.top = (a.y / cur.g.h) * 100 + '%';
+  b.style.rotate = -cur.g.th + 'deg';
+  b.title = a.text || '메모';
+  b.setAttribute('aria-label', '메모 열기');
+  b.addEventListener('click', (e) => { e.stopPropagation(); openNote(a, b); });
+  return b;
+}
+
+function ptOf(e) {
+  const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(ink.getScreenCTM().inverse());
+  return [r1(clamp(q.x, 0, cur.g.w)), r1(clamp(q.y, 0, cur.g.h))];
+}
+
+function distSeg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const t = dx || dy ? clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+
+function eraseAt([x, y]) {
+  const arr = list(cur.p);
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const a = arr[i];
+    if (a.t === 'note') continue;
+    const lim = ERASE_R + a.w / 2;
+    let hit = a.pts.length === 2 && Math.hypot(x - a.pts[0], y - a.pts[1]) < lim;
+    for (let j = 0; !hit && j + 3 < a.pts.length; j += 2) hit = distSeg(x, y, a.pts[j], a.pts[j + 1], a.pts[j + 2], a.pts[j + 3]) < lim;
+    if (hit) {
+      arr.splice(i, 1);
+      history.push({ kind: 'del', p: cur.p, a, i });
+      drawInk();
+      saveSoon();
+      return;
+    }
+  }
+}
+
+let draft = null;
+ink.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !cur) return;
+  const t = S.tool;
+  if (t === 'note') {
+    const [x, y] = ptOf(e);
+    const a = { t: 'note', x, y, text: '' };
+    list(cur.p).push(a);
+    history.push({ kind: 'add', p: cur.p, a });
+    drawInk();
+    setTool(null);
+    openNote(a, notesEl.lastElementChild);
+    saveSoon();
+    return;
+  }
+  ink.setPointerCapture(e.pointerId);
+  if (t === 'erase') { draft = { erase: true }; eraseAt(ptOf(e)); return; }
+  if (t !== 'hl' && t !== 'pen') return;
+  const a = { t, c: S.color[t], w: t === 'hl' ? HL_W : PEN_W, pts: ptOf(e) };
+  draft = { a, el: strokeEl(a) };
+  ink.append(draft.el);
+});
+ink.addEventListener('pointermove', (e) => {
+  if (!draft) return;
+  const q = ptOf(e);
+  if (draft.erase) { eraseAt(q); return; }
+  const pts = draft.a.pts;
+  if (e.shiftKey) {
+    pts.length = 2;
+    pts.push(q[0], q[1]);
+  } else {
+    const n = pts.length;
+    if (Math.hypot(q[0] - pts[n - 2], q[1] - pts[n - 1]) < 0.8) return;
+    pts.push(q[0], q[1]);
+  }
+  draft.el.setAttribute('d', pathD(pts));
+});
+function endDraft() {
+  if (!draft) return;
+  const d = draft;
+  draft = null;
+  if (d.erase) return;
+  list(cur.p).push(d.a);
+  history.push({ kind: 'add', p: cur.p, a: d.a });
+  saveSoon();
+}
+ink.addEventListener('pointerup', endDraft);
+ink.addEventListener('pointercancel', endDraft);
+
+function undo() {
+  const h = history.pop();
+  if (!h) return;
+  const arr = list(h.p);
+  if (h.kind === 'add') { const i = arr.indexOf(h.a); if (i >= 0) arr.splice(i, 1); }
+  else arr.splice(Math.min(h.i, arr.length), 0, h.a);
+  if (cur && h.p === cur.p) drawInk();
+  else show(h.p);
+  closeNote();
+  saveSoon();
+}
+
+let noteOpen = null;
+function openNote(a, el) {
+  closeNote();
+  noteOpen = { a, el, p: cur.p };
+  const pop = $('notePop');
+  pop.hidden = false;
+  $('noteText').value = a.text;
+  const r = el.getBoundingClientRect();
+  const pr = pop.getBoundingClientRect();
+  pop.style.left = clamp(r.right + 10, 8, window.innerWidth - pr.width - 8) + 'px';
+  pop.style.top = clamp(r.top - 8, 8, window.innerHeight - pr.height - 8) + 'px';
+  holdBar();
+  $('noteText').focus();
+}
+function closeNote() {
+  if (!noteOpen) return;
+  const { a, p } = noteOpen;
+  noteOpen = null;
+  $('notePop').hidden = true;
+  if (!a.text.trim()) {
+    const arr = list(p), i = arr.indexOf(a);
+    if (i >= 0) arr.splice(i, 1);
+    if (cur && cur.p === p) drawInk();
+    saveSoon();
+  }
+  holdBar();
+}
+$('noteText').addEventListener('input', (e) => { if (noteOpen) { noteOpen.a.text = e.target.value; noteOpen.el.title = e.target.value; saveSoon(); } });
+$('noteClose').addEventListener('click', closeNote);
+$('noteDel').addEventListener('click', () => { if (noteOpen) { noteOpen.a.text = ''; closeNote(); } });
+
+function setTool(t) {
+  S.tool = S.tool === t ? null : t;
+  for (const c of [...body.classList]) if (c.startsWith('tool-')) body.classList.remove(c);
+  if (S.tool) body.classList.add('tool-' + S.tool);
+  for (const b of document.querySelectorAll('[data-tool]')) {
+    const on = b.dataset.tool === S.tool;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  }
+  const sw = $('swatches');
+  const set = COLORS[S.tool];
+  sw.hidden = !set;
+  if (set) {
+    sw.replaceChildren(...set.map((c) => {
+      const b = document.createElement('button');
+      b.className = 'sw' + (S.color[S.tool] === c ? ' on' : '');
+      b.style.background = c;
+      b.setAttribute('aria-label', '색 ' + c);
+      return b;
+    }));
+  }
+  $('laser').hidden = S.tool !== 'laser';
+  holdBar();
+}
+// 색 고름: 같은 도구 유지
+function pickColor(tool, c) {
+  S.color[tool] = c;
+  for (const b of $('swatches').children) b.classList.toggle('on', b.style.background === c || rgbHex(b.style.background) === c);
+}
+function rgbHex(v) {
+  const m = v.match(/\d+/g);
+  return m ? '#' + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('') : v;
+}
+$('swatches').addEventListener('click', (e) => {
+  const b = e.target.closest('.sw');
+  if (b) pickColor(S.tool, rgbHex(b.style.background));
+});
+for (const b of document.querySelectorAll('[data-tool]')) b.addEventListener('click', () => setTool(b.dataset.tool));
+
+// ── 왼쪽 쪽 목록 ──
+const thumbs = $('thumbs');
+let thumbChain = Promise.resolve();
+let thumbGen = 0;
+const thumbIO = new IntersectionObserver((ents) => {
+  for (const en of ents) if (en.isIntersecting && !en.target.dataset.done) queueThumb(en.target);
+}, { root: thumbs, rootMargin: '300px 0px' });
+
+function queueThumb(el) {
+  el.dataset.done = '1';
+  const gen = thumbGen;
+  thumbChain = thumbChain.then(async () => {
+    if (gen !== thumbGen || !S.pdf) return;
+    const p = +el.dataset.p;
+    const page = await getPage(p);
+    const rot = (page.rotate + rotOf(p)) % 360;
+    const base = page.getViewport({ scale: 1, rotation: rot });
+    const view = page.getViewport({ scale: (THUMB_W * (window.devicePixelRatio || 1)) / base.width, rotation: rot });
+    const c = document.createElement('canvas');
+    c.width = Math.round(view.width);
+    c.height = Math.round(view.height);
+    await page.render({ canvasContext: c.getContext('2d', { alpha: false }), canvas: c, viewport: view }).promise;
+    if (gen !== thumbGen) return;
+    const pic = el.firstElementChild;
+    pic.style.aspectRatio = `${base.width} / ${base.height}`;
+    pic.replaceChildren(c);
+  }).catch((e) => console.error('thumb', e));
+}
+
+async function buildThumbs() {
+  thumbGen++;
+  thumbIO.disconnect();
+  const first = (await getPage(1)).getViewport({ scale: 1, rotation: ((await getPage(1)).rotate + rotOf(1)) % 360 });
+  const frag = document.createDocumentFragment();
+  for (let p = 1; p <= S.n; p++) {
+    const b = document.createElement('button');
+    b.className = 'thumb';
+    b.dataset.p = p;
+    b.setAttribute('aria-label', `${p}쪽`);
+    b.innerHTML = `<span class="pic" style="aspect-ratio:${first.width}/${first.height}"></span><span class="no">${p}</span>`;
+    frag.append(b);
+  }
+  thumbs.replaceChildren(frag);
+  for (const b of thumbs.children) thumbIO.observe(b);
+  markThumb();
+}
+function refreshThumbs() {
+  thumbGen++;
+  thumbIO.disconnect();
+  for (const b of thumbs.children) { delete b.dataset.done; thumbIO.observe(b); }
+}
+function markThumb(scroll) {
+  const old = thumbs.querySelector('.thumb.on');
+  const now = thumbs.children[S.p - 1];
+  if (old !== now) { old?.classList.remove('on'); now?.classList.add('on'); }
+  if (now && (scroll || body.classList.contains('rail-on'))) now.scrollIntoView({ block: scroll ? 'center' : 'nearest' });
+}
+thumbs.addEventListener('click', (e) => {
+  const b = e.target.closest('.thumb');
+  if (b) show(+b.dataset.p, +b.dataset.p > S.p ? 1 : -1);
+});
+
+// ── 막대 · 목록 뜨고 지기, 슬라이드 줄이기 ──
+let barT = 0, railT = 0;
+function chrome() {
+  const popOpen = POPS.some((p) => !$(p).hidden);
+  const drawTool = S.tool && S.tool !== 'laser';
+  const barOn = !S.pdf || S.barHover || popOpen || drawTool || Date.now() < S.barHold;
+  const railOn = !!S.pdf && (S.railPin || S.railHover);
+  body.classList.toggle('bar-on', barOn);
+  const was = body.classList.contains('rail-on');
+  body.classList.toggle('rail-on', railOn);
+  if (railOn && !was) {
+    const s = thumbs.style.scrollBehavior;
+    thumbs.style.scrollBehavior = 'auto';
+    markThumb(true);
+    thumbs.style.scrollBehavior = s;
+  }
+  const W = window.innerWidth, H = window.innerHeight;
+  const rw = railOn ? RAIL_W : 0, bh = barOn && S.pdf ? BAR_H : 0;
+  const sc = Math.min((W - rw) / W, (H - bh) / H);
+  stage.style.setProperty('--sc', sc);
+  stage.style.setProperty('--tx', rw / 2 + 'px');
+  stage.style.setProperty('--ty', bh / 2 + 'px');
+}
+function holdBar(ms = 0) {
+  if (ms) {
+    S.barHold = Date.now() + ms;
+    clearTimeout(barT);
+    barT = setTimeout(chrome, ms + 20);
+  }
+  chrome();
+}
+function barHover(on) {
+  clearTimeout(barT);
+  if (on) { S.barHover = true; chrome(); }
+  else barT = setTimeout(() => { S.barHover = false; chrome(); }, BAR_HIDE_MS);
+}
+function railHover(on) {
+  clearTimeout(railT);
+  if (on) { S.railHover = true; chrome(); }
+  else railT = setTimeout(() => { S.railHover = false; chrome(); }, RAIL_HIDE_MS);
+}
+$('edge').addEventListener('pointerenter', () => railHover(true));
+$('rail').addEventListener('pointerenter', () => railHover(true));
+$('rail').addEventListener('pointerleave', () => railHover(false));
+$('edge').addEventListener('pointerleave', (e) => { if (!$('rail').contains(e.relatedTarget)) railHover(false); });
+$('railPin').addEventListener('click', () => togglePin());
+function togglePin() {
+  S.railPin = !S.railPin;
+  $('railPin').setAttribute('aria-pressed', S.railPin);
+  chrome();
+}
+
+let idleT = 0;
+window.addEventListener('pointermove', (e) => {
+  const overBar = e.clientY < TOP_ZONE || !!e.target.closest?.('#bar, .pop');
+  if (overBar !== S.barHover || overBar) barHover(overBar);
+  if (S.tool === 'laser') $('laser').style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+  body.classList.remove('idle');
+  clearTimeout(idleT);
+  idleT = setTimeout(() => body.classList.add('idle'), IDLE_MS);
+});
+document.addEventListener('pointerleave', () => { barHover(false); railHover(false); });
+
+// ── 표시 ──
+let badgeT = 0, toastT = 0;
+function badge(t) {
+  const el = $('badge');
+  el.textContent = t;
+  el.classList.add('on');
+  clearTimeout(badgeT);
+  badgeT = setTimeout(() => el.classList.remove('on'), BADGE_MS);
+}
+function toast(t, ms = TOAST_MS) {
+  const el = $('toast');
+  el.textContent = t;
+  el.classList.add('on');
+  clearTimeout(toastT);
+  if (ms) toastT = setTimeout(() => el.classList.remove('on'), ms);
+}
+
+// ── 작은 창 ──
+function openPop(id, anchor) {
+  for (const p of POPS) if (p !== id) $(p).hidden = true;
+  const pop = $(id);
+  const willOpen = pop.hidden;
+  pop.hidden = !willOpen;
+  if (willOpen) {
+    const r = anchor.getBoundingClientRect();
+    const w = pop.getBoundingClientRect().width;
+    const left = clamp(r.left + r.width / 2 - w / 2, 8, window.innerWidth - w - 8);
+    pop.style.left = left + 'px';
+    pop.style.setProperty('--ox', r.left + r.width / 2 - left + 'px');
+  }
+  $('grid').hidden = $('tiltPop').hidden;
+  chrome();
+  return willOpen;
+}
+function closePops() {
+  let any = false;
+  for (const p of POPS) { if (!$(p).hidden) any = true; $(p).hidden = true; }
+  $('grid').hidden = true;
+  if (find.q) { find.q = ''; find.hits = []; $('findIn').value = ''; $('findCount').textContent = ''; drawText(); }
+  chrome();
+  return any;
+}
+
+// 기울기
+function syncTilt() {
+  const v = tiltOf(S.p);
+  $('tiltRange').value = v;
+  $('tiltVal').textContent = (v > 0 ? '+' : '') + v.toFixed(1) + '°';
+  $('tiltAll').checked = !(S.p in S.tiltPage);
+}
+function setTilt(v) {
+  v = r1(clamp(v, -TILT_MAX, TILT_MAX));
+  if ($('tiltAll').checked) { S.tiltAll = v; delete S.tiltPage[S.p]; }
+  else S.tiltPage[S.p] = v;
+  syncTilt();
+  refit();
+  saveSoon();
+}
+$('bTilt').addEventListener('click', () => { if (openPop('tiltPop', $('bTilt'))) syncTilt(); });
+$('tiltRange').addEventListener('input', (e) => setTilt(+e.target.value));
+$('tiltDn').addEventListener('click', () => setTilt(tiltOf(S.p) - 0.1));
+$('tiltUp').addEventListener('click', () => setTilt(tiltOf(S.p) + 0.1));
+$('tiltZero').addEventListener('click', () => setTilt(0));
+$('tiltAll').addEventListener('change', (e) => {
+  const v = tiltOf(S.p);
+  if (e.target.checked) { S.tiltAll = v; S.tiltPage = {}; }
+  else S.tiltPage[S.p] = v;
+  refit();
+  saveSoon();
+});
+function rotate(d, onlyThis) {
+  if (onlyThis) S.rotPage[S.p] = ((S.rotPage[S.p] || 0) + d + 360) % 360;
+  else S.rotAll = (S.rotAll + d + 360) % 360;
+  canvases.clear();
+  refit();
+  refreshThumbs();
+  saveSoon();
+}
+$('bRot').addEventListener('click', (e) => rotate(e.shiftKey ? -90 : 90));
+$('rotOne').addEventListener('click', () => rotate(90, true));
+
+// 찾기
+let findT = 0;
+function openFind() {
+  if ($('findPop').hidden) openPop('findPop', $('bFind'));
+  $('findIn').focus();
+  $('findIn').select();
+}
+$('bFind').addEventListener('click', () => { if ($('findPop').hidden) openFind(); else closePops(); });
+$('findIn').addEventListener('input', (e) => { clearTimeout(findT); findT = setTimeout(() => runFind(e.target.value), 220); });
+$('findIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); if (find.q !== e.target.value.trim()) runFind(e.target.value); else stepFind(e.shiftKey ? -1 : 1); }
+});
+$('findPrev').addEventListener('click', () => stepFind(-1));
+$('findNext').addEventListener('click', () => stepFind(1));
+
+// ── 저장 ──
+let saveT = 0;
+function saveNow() {
+  clearTimeout(saveT);
+  if (!S.path) return;
+  const annots = {};
+  for (const [p, arr] of Object.entries(S.annots)) if (arr.length) annots[p] = arr;
+  host.docSet(S.path, { page: S.p, rotAll: S.rotAll, rotPage: S.rotPage, tiltAll: S.tiltAll, tiltPage: S.tiltPage, annots, color: S.color });
+}
+function saveSoon() { clearTimeout(saveT); saveT = setTimeout(saveNow, SAVE_MS); }
+window.addEventListener('beforeunload', saveNow);
+
+// ── 열기 ──
+async function openPath(p) {
+  if (!p) return;
+  saveNow();
+  toast('여는 중이에요', 0);
+  let res, pdf;
+  try {
+    res = await host.readPdf(p);
+    const task = pdfjs.getDocument({
+      data: res.data,
+      cMapUrl: PDFJS + 'cmaps/', cMapPacked: true,
+      standardFontDataUrl: PDFJS + 'standard_fonts/',
+      wasmUrl: PDFJS + 'wasm/', iccUrl: PDFJS + 'iccs/',
+      isEvalSupported: false,
+    });
+    task.onPassword = () => { task.destroy(); };
+    pdf = await task.promise;
+  } catch (e) {
+    console.error(e);
+    toast(/password|destroy/i.test(String(e?.name + e?.message)) ? '암호가 걸린 PDF 는 아직 열지 못해요' : '이 파일을 열지 못했어요');
+    return;
+  }
+  const saved = (await host.docGet(res.path)) || {};
+  ocr.data = (await host.ocrGet(res.path)) || {};
+  ocr.stop = true;
+  find.native.clear();
+  S.pdf?.loadingTask?.destroy();
+  pages.clear(); canvases.clear(); find.texts.clear(); history.length = 0;
+  cur = null;
+  closePops(); closeNote();
+  Object.assign(S, {
+    pdf, path: res.path, name: res.name, n: pdf.numPages, z: 1,
+    rotAll: saved.rotAll || 0, rotPage: saved.rotPage || {}, tiltAll: saved.tiltAll || 0, tiltPage: saved.tiltPage || {},
+    annots: saved.annots || {},
+  });
+  if (saved.color) Object.assign(S.color, saved.color);
+  $('fname').textContent = res.name;
+  $('fname').title = res.path;
+  $('pgTotal').textContent = '/ ' + S.n;
+  host.win('title', res.name + ' — 넘김');
+  body.classList.remove('empty');
+  $('toast').classList.remove('on');
+  await show(clamp(saved.page || 1, 1, S.n));
+  buildThumbs();
+  holdBar(2600);
+}
+async function pick() { openPath(await host.pickFile()); }
+$('bOpen').addEventListener('click', pick);
+$('startOpen').addEventListener('click', pick);
+
+async function loadRecent() {
+  const items = await host.recent();
+  $('recentWrap').hidden = !items.length;
+  $('recent').replaceChildren(...items.map((it) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    const n = document.createElement('b'), d = document.createElement('small');
+    n.textContent = it.name;
+    d.textContent = it.dir;
+    b.append(n, d);
+    b.addEventListener('click', () => openPath(it.path));
+    li.append(b);
+    return li;
+  }));
+}
+
+window.addEventListener('dragover', (e) => { e.preventDefault(); body.classList.add('drop'); });
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) body.classList.remove('drop'); });
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  body.classList.remove('drop');
+  const f = [...e.dataTransfer.files].find((x) => /\.pdf$/i.test(x.name));
+  if (f) openPath(host.pathOf(f));
+  else toast('PDF 파일만 열어요');
+});
+
+// ── 인쇄 ──
+function inkOnCanvas(ctx, p, k) {
+  for (const a of S.annots[p] || []) {
+    if (a.t === 'note') continue;
+    ctx.save();
+    ctx.scale(k, k);
+    ctx.strokeStyle = a.c;
+    ctx.lineWidth = a.w;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = a.t === 'hl' ? 'butt' : 'round';
+    if (a.t === 'hl') { ctx.globalAlpha = 0.45; ctx.globalCompositeOperation = 'multiply'; }
+    ctx.stroke(new Path2D(pathD(a.pts)));
+    ctx.restore();
+  }
+}
+// 쪽을 보이는 각도 그대로 한 장 그림으로
+async function composePage(p, k, withInk) {
+  const page = await getPage(p);
+  const view = page.getViewport({ scale: k });
+  const c = document.createElement('canvas');
+  c.width = Math.round(view.width);
+  c.height = Math.round(view.height);
+  const ctx = c.getContext('2d', { alpha: false });
+  await page.render({ canvasContext: ctx, canvas: c, viewport: view }).promise;
+  if (withInk) inkOnCanvas(ctx, p, k);
+  const g = geom(page.getViewport({ scale: 1 }), p);
+  const out = document.createElement('canvas');
+  out.width = Math.round(g.bw * k);
+  out.height = Math.round(g.bh * k);
+  const o = out.getContext('2d', { alpha: false });
+  o.fillStyle = '#fff';
+  o.fillRect(0, 0, out.width, out.height);
+  o.translate(out.width / 2, out.height / 2);
+  o.rotate((g.th * Math.PI) / 180);
+  o.drawImage(c, -c.width / 2, -c.height / 2);
+  return { canvas: out, g };
+}
+
+async function printAll() {
+  if (!S.pdf) return;
+  const holder = $('print');
+  const urls = [];
+  let size = null;
+  try {
+    for (let p = 1; p <= S.n; p++) {
+      toast(`인쇄할 쪽을 만드는 중이에요 ${p} / ${S.n}`, 0);
+      const { canvas: out, g } = await composePage(p, PRINT_SCALE, true);
+      size ||= [g.bw, g.bh];
+      const blob = await new Promise((res) => out.toBlob(res, 'image/jpeg', 0.92));
+      const url = URL.createObjectURL(blob);
+      urls.push(url);
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      holder.append(img);
+    }
+    const st = document.createElement('style');
+    st.textContent = `@page { size: ${size[0]}pt ${size[1]}pt; margin: 0; }`;
+    holder.append(st);
+    $('toast').classList.remove('on');
+    await new Promise((r) => setTimeout(r, 50));
+    window.print();
+  } catch (e) {
+    console.error(e);
+    toast('인쇄할 쪽을 만들지 못했어요');
+  } finally {
+    holder.replaceChildren();
+    urls.forEach((u) => URL.revokeObjectURL(u));
+  }
+}
+
+// ── 글자 인식 ──
+const ocr = { data: {}, worker: null, busy: false, stop: false, saveT: 0 };
+const measure = document.createElement('canvas').getContext('2d');
+
+function drawOcr(c) {
+  const lines = ocr.data[c.p]?.lines;
+  if (!lines) return [];
+  return lines.map((l) => {
+    const el = document.createElement('span');
+    el.textContent = l.t;
+    const fs = l.h * OCR_FONT;
+    measure.font = `${fs}px "Pretendard Variable", sans-serif`;
+    const mw = measure.measureText(l.t).width || 1;
+    el.style.left = (l.x / c.g.w) * 100 + '%';
+    el.style.top = (l.y / c.g.h) * 100 + '%';
+    el.style.fontSize = `calc(var(--s) * ${r1(fs)}px)`;
+    el.style.transform = `translate(-50%, -50%) rotate(${-l.a}deg) scaleX(${(l.w / mw).toFixed(3)})`;
+    ocrEl.append(el, document.createElement('br'));
+    return el;
+  });
+}
+
+async function ocrWorker() {
+  ocr.worker ||= Tesseract.createWorker(['kor', 'eng'], 1, {
+    workerPath: NM + 'tesseract.js/dist/worker.min.js',
+    corePath: NM + 'tesseract.js-core',
+    langPath: TESSDATA,
+    workerBlobURL: false,
+    cacheMethod: 'none',
+    gzip: true,
+  });
+  return ocr.worker;
+}
+
+async function ocrPage(p) {
+  const page = await getPage(p);
+  const base = page.getViewport({ scale: 1 });
+  const k = OCR_PX / Math.max(base.width, base.height);
+  const { canvas, g } = await composePage(p, k, false);
+  const w = await ocrWorker();
+  const { data } = await w.recognize(canvas, {}, { blocks: true, text: false });
+  const rad = (g.th * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+  const lines = [];
+  for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const ln of para.lines || []) {
+    const t = (ln.text || '').replace(/\s+$/, '');
+    if (!t || ln.confidence < OCR_MIN_CONF || /\s{4,}/.test(t)) continue;
+    const bb = ln.bbox;
+    const dx = (bb.x0 + bb.x1) / 2 / k - g.bw / 2, dy = (bb.y0 + bb.y1) / 2 / k - g.bh / 2;
+    lines.push({ t, x: r1(g.w / 2 + dx * cos + dy * sin), y: r1(g.h / 2 - dx * sin + dy * cos), w: r1((bb.x1 - bb.x0) / k), h: r1((bb.y1 - bb.y0) / k), a: r1(g.th) });
+  }
+  ocr.data[p] = { lines };
+  find.texts.delete(p);
+  clearTimeout(ocr.saveT);
+  const path = S.path, snap = ocr.data;
+  ocr.saveT = setTimeout(() => host.ocrSet(path, snap), SAVE_MS);
+  if (cur && cur.p === p && S.path === path) drawText();
+  return lines.length;
+}
+
+async function runOcr(all) {
+  if (!S.pdf) return;
+  if (ocr.busy) { ocr.stop = true; return; }
+  ocr.busy = true;
+  ocr.stop = false;
+  const path = S.path;
+  $('ocrAll').textContent = '멈추기';
+  $('ocrOne').disabled = true;
+  let done = 0, found = 0;
+  try {
+    const todo = all ? Array.from({ length: S.n }, (_, i) => i + 1) : [S.p];
+    for (const p of todo) {
+      if (ocr.stop || S.path !== path) break;
+      if (all) {
+        if (ocr.data[p]) continue;
+        await pageItems(p);
+        if (find.native.get(p) >= NATIVE_TEXT_MIN) continue;
+      }
+      $('ocrState').textContent = all ? `${p} / ${S.n}` : '읽는 중';
+      found += await ocrPage(p);
+      done++;
+    }
+    $('ocrState').textContent = '';
+    toast(done ? `${done}쪽에서 ${found}줄을 읽었어요` : '읽을 쪽이 없어요. 이미 글자가 있어요');
+  } catch (e) {
+    console.error(e);
+    $('ocrState').textContent = '';
+    toast('글자를 읽지 못했어요');
+  } finally {
+    ocr.busy = false;
+    $('ocrAll').textContent = '모든 쪽 읽기';
+    $('ocrOne').disabled = false;
+  }
+}
+
+async function copyPageText() {
+  if (!cur) return;
+  const tc = await cur.page.getTextContent();
+  let t = '';
+  for (const it of tc.items) t += it.str + (it.hasEOL ? '\n' : '');
+  const lines = (ocr.data[cur.p]?.lines || []).map((l) => l.t).join('\n');
+  t = [t.trim(), lines].filter(Boolean).join('\n');
+  if (!t) { toast('복사할 글자가 없어요. 먼저 이 쪽을 읽어 주세요'); return; }
+  await navigator.clipboard.writeText(t);
+  toast('이 쪽 글자를 복사했어요');
+}
+$('bOcr').addEventListener('click', () => openPop('ocrPop', $('bOcr')));
+$('ocrOne').addEventListener('click', () => runOcr(false));
+$('ocrAll').addEventListener('click', () => runOcr(true));
+$('ocrCopy').addEventListener('click', copyPageText);
+
+// ── 표시를 PDF 에 넣어 저장 ──
+async function saveMarked() {
+  if (!S.pdf) return;
+  const out = {};
+  for (let p = 1; p <= S.n; p++) {
+    const arr = S.annots[p] || [];
+    const rot = rotOf(p);
+    if (!arr.length && !rot) continue;
+    const vp = (await getPage(p)).getViewport({ scale: 1 });
+    const it = { strokes: [], notes: [], rot };
+    for (const a of arr) {
+      if (a.t === 'note') {
+        const [x, y] = vp.convertToPdfPoint(a.x, a.y);
+        if (a.text.trim()) it.notes.push({ x, y, text: a.text });
+      } else {
+        const pts = [];
+        for (let i = 0; i + 1 < a.pts.length; i += 2) pts.push(...vp.convertToPdfPoint(a.pts[i], a.pts[i + 1]));
+        it.strokes.push({ t: a.t, c: a.c, w: a.w, pts });
+      }
+    }
+    out[p] = it;
+  }
+  if (!Object.keys(out).length) { toast('넣을 표시가 없어요'); return; }
+  try {
+    const r = await host.saveMarked(S.path, { pages: out });
+    if (r.canceled) return;
+    if (r.error === 'same') { toast('원본과 다른 이름으로 저장해 주세요'); return; }
+    toast('표시를 넣은 PDF 를 저장했어요');
+  } catch (e) {
+    console.error(e);
+    toast('저장하지 못했어요. 암호가 걸린 PDF 일 수 있어요');
+  }
+}
+$('bSave').addEventListener('click', saveMarked);
+
+// ── 단추 ──
+$('bPrev').addEventListener('click', () => go(-1));
+$('bNext').addEventListener('click', () => go(1));
+$('bZoomIn').addEventListener('click', () => setZoom(S.z * ZOOM_STEP));
+$('bZoomOut').addEventListener('click', () => setZoom(S.z / ZOOM_STEP));
+$('bFit').addEventListener('click', () => setZoom(1));
+$('bPrint').addEventListener('click', printAll);
+$('bFs').addEventListener('click', () => host.win('fullscreen'));
+$('wMin').addEventListener('click', () => host.win('min'));
+$('wMax').addEventListener('click', () => host.win('max'));
+$('wClose').addEventListener('click', () => host.win('close'));
+$('bar').addEventListener('dblclick', (e) => { if (!e.target.closest('.grp')) host.win('max'); });
+$('pgIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { show(+e.target.value || S.p, 0); e.target.blur(); }
+  if (e.key === 'Escape') { e.target.value = S.p; e.target.blur(); }
+  e.stopPropagation();
+});
+$('pgIn').addEventListener('focus', (e) => e.target.select());
+$('pgIn').addEventListener('blur', (e) => { e.target.value = S.p; });
+
+host.on('fullscreen', (on) => {
+  S.fs = on;
+  body.classList.toggle('fs', on);
+  $('bFs').classList.toggle('on', on);
+  if (on) { S.barHover = false; S.barHold = 0; }
+  chrome();
+  refit();
+});
+
+// 전체 화면에서 눌러 넘기기
+stage.addEventListener('click', (e) => {
+  if (!S.fs || S.tool || !cur || e.target.closest('.note')) return;
+  if (String(getSelection())) return;
+  go(e.clientX < window.innerWidth / 3 ? -1 : 1);
+});
+document.addEventListener('pointerdown', (e) => {
+  if (noteOpen && !e.target.closest('#notePop, .note')) closeNote();
+  if (!e.target.closest('.pop, #bar') && POPS.some((p) => !$(p).hidden)) closePops();
+});
+
+// ── 휠 ──
+let wheelAt = 0, wheelAcc = 0;
+window.addEventListener('wheel', (e) => {
+  if (!cur || e.target.closest('#rail, .pop')) return;
+  if (e.ctrlKey) {
+    e.preventDefault();
+    setZoom(S.z * Math.exp(-e.deltaY / 400));
+    return;
+  }
+  const dy = e.deltaY || e.deltaX;
+  const canScroll = stage.scrollHeight > stage.clientHeight + 1;
+  if (canScroll) {
+    const atTop = stage.scrollTop <= 0, atEnd = stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 1;
+    if (!((dy < 0 && atTop) || (dy > 0 && atEnd))) return;
+  }
+  e.preventDefault();
+  const now = performance.now();
+  if (now - wheelAt > 400) wheelAcc = 0;
+  wheelAcc += dy;
+  if (Math.abs(wheelAcc) < 40 || now - wheelAt < WHEEL_GAP_MS) return;
+  wheelAt = now;
+  go(wheelAcc > 0 ? 1 : -1);
+  wheelAcc = 0;
+}, { passive: false });
+
+// ── 글쇠 ──
+let digits = '', digitsT = 0;
+window.addEventListener('keydown', (e) => {
+  const inField = e.target.matches('input, textarea');
+  const k = e.key;
+  if (e.ctrlKey || e.metaKey) {
+    const c = k.toLowerCase();
+    if (c === 'o') { e.preventDefault(); pick(); }
+    else if (c === 'f' && S.pdf) { e.preventDefault(); openFind(); }
+    else if (c === 'p' && S.pdf) { e.preventDefault(); printAll(); }
+    else if (c === 's' && S.pdf) { e.preventDefault(); saveMarked(); }
+    else if (c === 'z' && !inField) { e.preventDefault(); undo(); }
+    else if (k === '0') { e.preventDefault(); setZoom(1); }
+    else if (k === '=' || k === '+') { e.preventDefault(); setZoom(S.z * ZOOM_STEP); }
+    else if (k === '-') { e.preventDefault(); setZoom(S.z / ZOOM_STEP); }
+    return;
+  }
+  if (k === 'Escape') {
+    if (!$('black').hidden) $('black').hidden = true;
+    else if (noteOpen) closeNote();
+    else if (closePops()) { /* 닫음 */ }
+    else if (S.tool) setTool(S.tool);
+    else if (S.fs) host.win('fullscreen', false);
+    document.activeElement?.blur?.();
+    return;
+  }
+  if (k === 'F5' || k === 'F11') { e.preventDefault(); host.win('fullscreen'); return; }
+  if (inField || !S.pdf || e.altKey) return;
+  if (/^\d$/.test(k)) {
+    digits += k;
+    toast(`${digits}쪽으로 가려면 Enter`, 0);
+    clearTimeout(digitsT);
+    digitsT = setTimeout(() => { digits = ''; $('toast').classList.remove('on'); }, 2500);
+    return;
+  }
+  if (k === 'Enter' && digits) {
+    show(+digits, +digits > S.p ? 1 : -1);
+    digits = '';
+    $('toast').classList.remove('on');
+    return;
+  }
+  const map = {
+    ArrowRight: () => go(1), ArrowDown: () => go(1), PageDown: () => go(1), Enter: () => go(1),
+    ' ': () => go(e.shiftKey ? -1 : 1),
+    ArrowLeft: () => go(-1), ArrowUp: () => go(-1), PageUp: () => go(-1), Backspace: () => go(-1),
+    Home: () => show(1, -1), End: () => show(S.n, 1),
+    f: () => host.win('fullscreen'), r: () => rotate(e.shiftKey ? -90 : 90),
+    g: () => { if (openPop('tiltPop', $('bTilt'))) syncTilt(); },
+    h: () => setTool('hl'), p: () => setTool('pen'), m: () => setTool('note'), e: () => setTool('erase'), l: () => setTool('laser'),
+    t: togglePin, o: () => openPop('ocrPop', $('bOcr')), b: () => { $('black').hidden = !$('black').hidden; },
+  };
+  const fn = map[k] || map[k.toLowerCase()];
+  if (fn) { e.preventDefault(); fn(); }
+});
+$('black').addEventListener('click', () => { $('black').hidden = true; });
+
+window.addEventListener('resize', () => { chrome(); refit(); });
+
+// ── 시작 ──
+chrome();
+loadRecent();
+host.win('state').then((st) => { if (st?.fullscreen) { S.fs = true; body.classList.add('fs'); } });
+host.initialFile().then((p) => p && openPath(p));
+window.__nk = { S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked }; // 확인용

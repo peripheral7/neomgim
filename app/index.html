@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' blob: data:">
+<title>넘김</title>
+<link rel="stylesheet" href="../node_modules/pdfjs-dist/web/pdf_viewer.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="bar-on empty">
+
+<main id="stage" tabindex="-1">
+  <div id="box">
+    <div id="page">
+      <div id="canvasHost"></div>
+      <div id="text" class="textLayer"></div>
+      <div id="ocr"></div>
+      <svg id="ink" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"></svg>
+      <div id="notes"></div>
+    </div>
+  </div>
+</main>
+<div id="grid" hidden></div>
+
+<div id="edge" aria-hidden="true"><i></i></div>
+<aside id="rail" aria-label="쪽 목록">
+  <div id="railHead">
+    <span id="railTitle">쪽 목록</span>
+    <button class="ib" id="railPin" data-ico="pin" title="목록 고정 (T)" aria-pressed="false"></button>
+  </div>
+  <div id="thumbs"></div>
+</aside>
+
+<header id="bar">
+  <div class="grp">
+    <button class="ib" id="bOpen" data-ico="open" title="열기 (Ctrl+O)"></button>
+    <span id="fname"></span>
+  </div>
+  <div class="grp doc">
+    <button class="ib" id="bPrev" data-ico="prev" title="앞 쪽 (←)"></button>
+    <label class="pg"><input id="pgIn" inputmode="numeric" aria-label="쪽 번호"><span id="pgTotal">/ 0</span></label>
+    <button class="ib" id="bNext" data-ico="next" title="다음 쪽 (→)"></button>
+  </div>
+  <div class="grp doc">
+    <button class="ib" id="bZoomOut" data-ico="minus" title="작게 (Ctrl+−)"></button>
+    <button class="tb" id="bFit" title="화면에 맞추기 (Ctrl+0)">100%</button>
+    <button class="ib" id="bZoomIn" data-ico="plus" title="크게 (Ctrl++)"></button>
+  </div>
+  <div class="grp doc">
+    <button class="ib" id="bRot" data-ico="rotate" title="90° 돌리기 (R)"></button>
+    <button class="ib" id="bTilt" data-ico="tilt" title="기울기 바로잡기 (G)"></button>
+  </div>
+  <div class="spacer" id="dragGap" title="끌어서 창 옮기기"></div>
+  <div class="grp doc tools right">
+    <button class="ib" data-tool="hl" data-ico="hl" title="형광펜 (H)"></button>
+    <button class="ib" data-tool="pen" data-ico="pen" title="펜 (P)"></button>
+    <button class="ib" data-tool="note" data-ico="note" title="메모 (M)"></button>
+    <button class="ib" data-tool="erase" data-ico="erase" title="지우개 (E)"></button>
+    <button class="ib" data-tool="laser" data-ico="laser" title="레이저 (L)"></button>
+    <span id="swatches" hidden></span>
+  </div>
+  <div class="grp doc">
+    <button class="ib" id="bFind" data-ico="find" title="찾기 (Ctrl+F)"></button>
+    <button class="ib" id="bOcr" data-ico="ocr" title="글자 인식 (O)"></button>
+    <button class="ib" id="bSave" data-ico="save" title="표시를 넣어 저장 (Ctrl+S)"></button>
+    <button class="ib" id="bPrint" data-ico="print" title="인쇄 (Ctrl+P)"></button>
+    <button class="ib" id="bFs" data-ico="fs" title="전체 화면 (F5)"></button>
+  </div>
+  <div class="grp win">
+    <button class="ib" id="wMin" data-ico="wmin" title="최소화"></button>
+    <button class="ib" id="wMax" data-ico="wmax" title="최대화"></button>
+    <button class="ib close" id="wClose" data-ico="wclose" title="닫기"></button>
+  </div>
+</header>
+
+<div class="pop" id="tiltPop" hidden>
+  <div class="row"><b>기울기</b><output id="tiltVal">0.0°</output></div>
+  <div class="row">
+    <button class="ib" id="tiltDn" data-ico="minus" title="0.1° 왼쪽으로"></button>
+    <input type="range" id="tiltRange" min="-15" max="15" step="0.1" value="0" aria-label="기울기">
+    <button class="ib" id="tiltUp" data-ico="plus" title="0.1° 오른쪽으로"></button>
+  </div>
+  <label class="row chk"><input type="checkbox" id="tiltAll"> 모든 쪽에 적용</label>
+  <div class="row">
+    <button class="tb" id="tiltZero">0°로</button>
+    <button class="tb" id="rotOne">이 쪽만 90° 돌리기</button>
+  </div>
+</div>
+
+<div class="pop" id="findPop" hidden>
+  <div class="row">
+    <input id="findIn" type="search" placeholder="찾을 말" aria-label="찾을 말">
+    <output id="findCount"></output>
+    <button class="ib" id="findPrev" data-ico="prev" title="앞 결과 (Shift+Enter)"></button>
+    <button class="ib" id="findNext" data-ico="next" title="다음 결과 (Enter)"></button>
+  </div>
+</div>
+
+<div class="pop" id="ocrPop" hidden>
+  <div class="row"><b>글자 인식</b><output id="ocrState"></output></div>
+  <div class="row">
+    <button class="tb" id="ocrOne">이 쪽 읽기</button>
+    <button class="tb" id="ocrAll">모든 쪽 읽기</button>
+  </div>
+  <div class="row"><button class="tb" id="ocrCopy">이 쪽 글자 복사</button></div>
+</div>
+
+<div class="pop" id="notePop" hidden>
+  <textarea id="noteText" placeholder="메모" aria-label="메모"></textarea>
+  <div class="row">
+    <button class="tb danger" id="noteDel">지우기</button>
+    <span class="spacer"></span>
+    <button class="tb" id="noteClose">닫기</button>
+  </div>
+</div>
+
+<section id="start">
+  <div class="card">
+    <h1>넘김</h1>
+    <p>PDF 를 이 창에 끌어다 놓으세요.</p>
+    <button class="primary" id="startOpen">PDF 열기</button>
+    <div id="recentWrap" hidden>
+      <h2>최근에 본 파일</h2>
+      <ul id="recent"></ul>
+    </div>
+  </div>
+</section>
+
+<div id="badge" aria-live="polite"></div>
+<div id="toast" role="status"></div>
+<div id="laser" hidden></div>
+<div id="black" hidden></div>
+<div id="print"></div>
+
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
