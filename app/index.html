@@ -109,7 +109,16 @@
 </div>
 
 <div class="pop" id="setPop" hidden>
-  <label class="row chk"><input type="checkbox" id="optNoAnim"> 애니메이션 끄기</label>
+  <label class="row"><b>넘김 전환</b>
+    <select id="optTurn">
+      <option value="none">없음</option>
+      <option value="fade">밝기</option>
+      <option value="updown">위아래로 밀기</option>
+      <option value="side">옆으로 밀기</option>
+      <option value="zoom">살짝 커지기</option>
+    </select>
+  </label>
+  <label class="row chk"><input type="checkbox" id="optNoAnim"> 애니메이션 모두 끄기</label>
   <label class="row chk"><input type="checkbox" id="optPin"> 쪽 목록 고정</label>
 </div>
 

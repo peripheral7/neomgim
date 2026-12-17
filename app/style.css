@@ -26,7 +26,7 @@ body:not(.fit) #box { overflow: clip; }
 #box { position: relative; flex: none; margin: auto; }
 #page {
   position: absolute; left: 50%; top: 50%;
-  background: #fff; transform-origin: 50% 50%;
+  background: #fff; transform-origin: 0 0; /* 기준점 = 슬라이드 가운데(왼쪽 위를 가운데에 두고 -50% 옮김) */
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
 }
 body.fs #page { box-shadow: none; }
@@ -179,6 +179,9 @@ body.embed .win, body.embed #fname { display: none; } /* 탭 줄이 창 단추 �
 .row output { color: var(--fg-2); font-variant-numeric: tabular-nums; min-width: 48px; text-align: right; }
 .row input[type="range"] { flex: 1; accent-color: var(--accent); }
 .chk { color: var(--fg-2); cursor: pointer; }
+.pop select { height: 30px; padding: 0 8px; border-radius: var(--r-s); border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.3); color: var(--fg); font: inherit; outline: none; }
+.pop select:focus { border-color: var(--accent); }
+.pop select:disabled { opacity: 0.4; }
 .chk input { accent-color: var(--accent); }
 .pop .tb { background: var(--hover); }
 .pop .tb:hover { background: var(--press); }

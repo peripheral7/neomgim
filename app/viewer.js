@@ -33,8 +33,17 @@ const THUMB_W = 176;
 const WHEEL_GAP_MS = 28;
 const WHEEL_STEP = 50; // 이만큼 모이면 한 쪽
 const EDGE_W = 56; // 왼쪽 호버 폭
-const TURN_SHIFT = 0; // 넘길 때 밀리는 거리(px). 0 = 제자리에서 바로 @user
-const TURN_FADE_MS = 120;
+const TURN_MS = 160;
+const TURN_SHIFT = 28; // 밀기 전환 거리(px)
+// 넘김 전환: 설정에서 고름. dir = 다음 +1 · 앞 -1
+const TURNS = {
+  none: null,
+  fade: () => [{ opacity: 0.55 }, { opacity: 1 }],
+  updown: (dir) => [{ translate: `0 ${dir * TURN_SHIFT}px`, opacity: 0.92 }, { translate: '0 0', opacity: 1 }],
+  side: (dir) => [{ translate: `${dir * TURN_SHIFT}px 0`, opacity: 0.92 }, { translate: '0 0', opacity: 1 }],
+  zoom: () => [{ scale: 0.97, opacity: 0.92 }, { scale: 1, opacity: 1 }],
+};
+const TURN_DEFAULT = 'fade';
 const PREFS_KEY = 'nk-prefs';
 const TILT_MAX = 15;
 const HL_W = 16; // pt
@@ -114,7 +123,7 @@ const S = {
   pdf: null, path: null, name: '', n: 0, p: 1, z: 1,
   rotAll: 0, rotPage: {}, tiltAll: 0, tiltPage: {}, annots: {},
   tool: null, color: { hl: COLORS.hl[0], pen: COLORS.pen[0] },
-  fs: false, railPin: false, noAnim: false, railHover: false, barHover: false, barHold: 0,
+  fs: false, railPin: false, noAnim: false, turn: TURN_DEFAULT, railHover: false, barHover: false, barHold: 0,
 };
 let cur = null; // 지금 보이는 쪽 {p, page, vp, g, s}
 let showTok = 0;
@@ -185,7 +194,7 @@ function layout() {
   box.style.height = g.bh * s + 'px';
   pageEl.style.width = g.w * s + 'px';
   pageEl.style.height = g.h * s + 'px';
-  pageEl.style.transform = `translate(-50%, -50%) rotate(${g.th}deg)`;
+  pageEl.style.transform = `rotate(${g.th}deg) translate(-50%, -50%)`; // 기준점(0 0)이 슬라이드 가운데
   textEl.style.setProperty('--total-scale-factor', s);
   textEl.style.setProperty('--scale-factor', s);
   ocrEl.style.setProperty('--s', s);
@@ -229,7 +238,8 @@ async function show(p, dir = 0) {
     drawText();
     drawInk();
     if (dir && !S.noAnim && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      pageEl.animate([{ opacity: 0.55, translate: `0 ${dir * TURN_SHIFT}px` }, { opacity: 1, translate: '0 0' }], { duration: TURN_FADE_MS, easing: 'ease-out' });
+      const frames = TURNS[S.turn]?.(dir);
+      if (frames) pageEl.animate(frames, { duration: TURN_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
     }
     badge(`${p} / ${S.n}`);
     saveSoon();
@@ -669,11 +679,23 @@ function railNear(e) {
   railWant = want;
   railHover(want);
 }
-function savePrefs() { localStorage.setItem(PREFS_KEY, JSON.stringify({ railPin: S.railPin, noAnim: S.noAnim })); }
+function savePrefs() { localStorage.setItem(PREFS_KEY, JSON.stringify({ railPin: S.railPin, noAnim: S.noAnim, turn: S.turn })); }
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    S.railPin = !!p.railPin;
+    S.noAnim = !!p.noAnim;
+    S.turn = p.turn in TURNS ? p.turn : TURN_DEFAULT;
+  } catch { /* 처음 */ }
+}
+// 다른 탭 · 창에서 바꾼 설정 반영
+window.addEventListener('storage', (e) => { if (e.key === PREFS_KEY) { loadPrefs(); applyPrefs(); } });
 function applyPrefs() {
   for (const id of ['railPin', 'bRail']) { $(id).setAttribute('aria-pressed', S.railPin); }
   $('optPin').checked = S.railPin;
   $('optNoAnim').checked = S.noAnim;
+  $('optTurn').value = S.turn;
+  $('optTurn').disabled = S.noAnim;
   body.classList.toggle('no-anim', S.noAnim);
   chrome();
   refit();
@@ -687,6 +709,7 @@ $('railPin').addEventListener('click', () => togglePin());
 $('bRail').addEventListener('click', () => togglePin());
 $('optPin').addEventListener('change', (e) => togglePin(e.target.checked));
 $('optNoAnim').addEventListener('change', (e) => { S.noAnim = e.target.checked; savePrefs(); applyPrefs(); });
+$('optTurn').addEventListener('change', (e) => { S.turn = e.target.value; savePrefs(); applyPrefs(); });
 $('bSet').addEventListener('click', () => openPop('setPop', $('bSet')));
 
 let idleT = 0;
@@ -1248,7 +1271,7 @@ $('black').addEventListener('click', () => { $('black').hidden = true; });
 window.addEventListener('resize', () => { chrome(); refit(); });
 
 // ── 시작 ──
-try { Object.assign(S, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* 처음 */ }
+loadPrefs();
 applyPrefs();
 loadRecent();
 host.win('state').then((st) => { if (st?.fullscreen) setFs(true); });
