@@ -15,10 +15,14 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 
 const cp = (rel, opt = {}) => fs.cpSync(path.join(root, rel), path.join(appDir, rel), { recursive: true, ...opt });
 
-fs.mkdirSync(out, { recursive: true });
-fs.cpSync(dist, out, { recursive: true, force: true });
-fs.rmSync(path.join(out, 'resources', 'default_app.asar'), { force: true });
-if (fs.existsSync(path.join(out, 'electron.exe'))) fs.renameSync(path.join(out, 'electron.exe'), path.join(out, EXE));
+// --app-only: 넘김이 켜져 있어도 화면 · 코드만 바꿈(다시 켜면 반영)
+const appOnly = process.argv.includes('--app-only');
+if (!appOnly) {
+  fs.mkdirSync(out, { recursive: true });
+  fs.cpSync(dist, out, { recursive: true, force: true });
+  fs.rmSync(path.join(out, 'resources', 'default_app.asar'), { force: true });
+  if (fs.existsSync(path.join(out, 'electron.exe'))) fs.renameSync(path.join(out, 'electron.exe'), path.join(out, EXE));
+}
 
 fs.rmSync(appDir, { recursive: true, force: true });
 fs.mkdirSync(appDir, { recursive: true });
@@ -38,7 +42,7 @@ const args = [path.join(out, EXE),
   '--set-version-string', 'OriginalFilename', EXE,
   '--set-file-version', pkg.version, '--set-product-version', pkg.version];
 if (fs.existsSync(ico)) args.push('--set-icon', ico);
-execFileSync(rcedit, args, { stdio: 'inherit' });
+if (!appOnly) execFileSync(rcedit, args, { stdio: 'inherit' });
 for (const f of ['install.cmd', 'install.ps1']) fs.copyFileSync(path.join(root, 'build', f), path.join(out, f));
 console.log('묶음:', path.join(out, EXE));
 

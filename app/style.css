@@ -228,7 +228,8 @@ body.empty #start { display: grid; }
 .card { width: min(440px, 86vw); text-align: center; }
 .card h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 700; margin: 0 0 10px; }
 .card p { color: var(--fg-2); margin: 0 0 22px; font-size: 15px; }
-.card h2 { font-size: 12px; font-weight: 600; color: var(--fg-2); margin: 34px 0 8px; text-align: left; }
+.card { --recent-pad: 12px; } /* 제목과 항목 글자 시작 줄 */
+.card h2 { font-size: 12px; font-weight: 600; color: var(--fg-2); margin: 34px 0 8px; padding: 0 var(--recent-pad); text-align: left; }
 .primary {
   border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; font-size: 15px;
   padding: 11px 26px; cursor: pointer; transition: scale 100ms ease-out, filter 120ms ease;
@@ -237,7 +238,7 @@ body.empty #start { display: grid; }
 .primary:active { scale: 0.97; }
 #recent { list-style: none; margin: 0; padding: 0; text-align: left; }
 #recent button {
-  all: unset; display: block; width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: var(--r-m); cursor: pointer;
+  all: unset; display: block; width: 100%; box-sizing: border-box; padding: 9px var(--recent-pad); border-radius: var(--r-m); cursor: pointer; text-align: left;
   transition: background-color 120ms ease;
 }
 #recent button:hover { background: var(--hover); }
