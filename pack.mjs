@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, 'node_modules', 'electron', 'dist');
-const out = path.join(root, 'release', '넘김');
+// --out=<폴더>: 넘김이 켜져 있어 release/넘김 을 못 덮어쓸 때
+const outName = process.argv.find((x) => x.startsWith('--out='))?.slice(6) || '넘김';
+const out = path.join(root, 'release', outName);
 const appDir = path.join(out, 'resources', 'app');
 const EXE = 'Neomgim.exe';
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
