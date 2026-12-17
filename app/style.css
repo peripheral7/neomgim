@@ -1,39 +1,4 @@
-/* 넘김 — 값은 여기 토큰 한 곳 */
-@font-face {
-  font-family: "Pretendard Variable";
-  font-weight: 45 920;
-  font-display: swap;
-  src: url("../node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2-variations");
-}
-
-:root {
-  --bg: #0d0d0f;
-  --glass: rgba(30, 30, 34, 0.72);
-  --glass-heavy: rgba(22, 22, 26, 0.82);
-  --glass-edge: rgba(255, 255, 255, 0.12);
-  --fg: rgba(255, 255, 255, 0.92);
-  --fg-2: rgba(255, 255, 255, 0.62);
-  --hover: rgba(255, 255, 255, 0.1);
-  --press: rgba(255, 255, 255, 0.16);
-  --accent: #0a84ff;
-  --danger: #ff453a;
-  --bar-h: 48px;
-  --rail-w: 208px;
-  --r-s: 8px;
-  --r-m: 12px;
-  --r-l: 18px;
-  --ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --t-move: 420ms;
-  --t-fade: 180ms;
-  --z-stage: 0;
-  --z-grid: 5;
-  --z-rail: 20;
-  --z-bar: 30;
-  --z-pop: 40;
-  --z-over: 50;
-  --blur: blur(28px) saturate(180%);
-  color-scheme: dark;
-}
+/* 넘김 뷰어 — 값은 tokens.css */
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--fg); }
@@ -196,6 +161,7 @@ body.empty .grp.doc { display: none; }
 .win .ib svg { width: 12px; height: 12px; stroke-width: 1.2; }
 .win .ib.close:hover { background: #e81123; }
 body.fs .win { display: none; }
+body.embed .win, body.embed #fname { display: none; } /* 탭 줄이 창 단추 · 파일 이름을 맡음 */
 
 /* ── 작은 창 ── */
 .pop {

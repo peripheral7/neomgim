@@ -8,7 +8,10 @@ const TESSDATA = new URL('../tessdata', import.meta.url).href;
 const PDFJS = new URL('../node_modules/pdfjs-dist/', import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'build/pdf.worker.min.mjs';
 
-const host = window.host;
+const EMBED = window.parent !== window; // 탭 안
+const host = EMBED ? window.parent.host : window.host; // 탭은 같은 출처라 탭 줄의 것을 씀
+const tellShell = (msg) => EMBED && window.parent.postMessage(msg, location.origin);
+if (EMBED) document.body.classList.add('embed');
 const $ = (id) => document.getElementById(id);
 const body = document.body;
 
@@ -845,7 +848,8 @@ async function openPath(p) {
   $('fname').textContent = res.name;
   $('fname').title = res.path;
   $('pgTotal').textContent = '/ ' + S.n;
-  host.win('title', res.name + ' — 넘김');
+  if (EMBED) tellShell({ type: 'doc', path: res.path, name: res.name });
+  else host.win('title', res.name + ' — 넘김');
   body.classList.remove('empty');
   $('toast').classList.remove('on');
   chrome(); // 쪽을 그리기 전에 막대 · 목록 자리를 잡음
@@ -853,7 +857,13 @@ async function openPath(p) {
   buildThumbs();
   holdBar(2600);
 }
-async function pick() { openPath(await host.pickFile()); }
+// 탭 안에서 문서가 이미 열려 있으면 새 탭으로
+function openOrTab(p) {
+  if (!p) return;
+  if (EMBED && S.pdf) tellShell({ type: 'open', path: p });
+  else openPath(p);
+}
+async function pick() { openOrTab(await host.pickFile()); }
 $('bOpen').addEventListener('click', pick);
 $('startOpen').addEventListener('click', pick);
 
@@ -879,7 +889,7 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   body.classList.remove('drop');
   const f = [...e.dataTransfer.files].find((x) => /\.pdf$/i.test(x.name));
-  if (f) openPath(host.pathOf(f));
+  if (f) openOrTab(host.pathOf(f));
   else toast('PDF 파일만 열어요');
 });
 
@@ -1125,13 +1135,19 @@ $('pgIn').addEventListener('keydown', (e) => {
 $('pgIn').addEventListener('focus', (e) => e.target.select());
 $('pgIn').addEventListener('blur', (e) => { e.target.value = S.p; });
 
-host.on('fullscreen', (on) => {
+function setFs(on) {
+  if (S.fs === on) return;
   S.fs = on;
   body.classList.toggle('fs', on);
   $('bFs').classList.toggle('on', on);
   if (on) { S.barHover = false; S.barHold = 0; }
   chrome();
   refit();
+}
+if (!EMBED) host.on('fullscreen', setFs); // 탭 안은 탭 줄이 전해 줌
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.source !== window.parent) return;
+  if (e.data?.type === 'fullscreen') setFs(!!e.data.on);
 });
 
 // 전체 화면에서 눌러 넘기기
@@ -1178,6 +1194,9 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey) {
     const c = k.toLowerCase();
     if (c === 'o') { e.preventDefault(); pick(); }
+    else if (EMBED && k === 'Tab') { e.preventDefault(); tellShell({ type: 'key', key: e.shiftKey ? 'prev' : 'next' }); }
+    else if (EMBED && c === 'w') { e.preventDefault(); tellShell({ type: 'key', key: 'close' }); }
+    else if (EMBED && c === 't') { e.preventDefault(); tellShell({ type: 'key', key: 'new' }); }
     else if (c === 'f' && S.pdf) { e.preventDefault(); openFind(); }
     else if (c === 'p' && S.pdf) { e.preventDefault(); printAll(); }
     else if (c === 's' && S.pdf) { e.preventDefault(); saveMarked(); }
@@ -1232,6 +1251,9 @@ window.addEventListener('resize', () => { chrome(); refit(); });
 try { Object.assign(S, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* 처음 */ }
 applyPrefs();
 loadRecent();
-host.win('state').then((st) => { if (st?.fullscreen) { S.fs = true; body.classList.add('fs'); } });
-host.initialFile().then((p) => p && openPath(p));
-window.__nk = { S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked }; // 확인용
+host.win('state').then((st) => { if (st?.fullscreen) setFs(true); });
+if (EMBED) {
+  const first = new URLSearchParams(location.search).get('file');
+  if (first) openPath(first);
+} else host.initialFile().then((p) => p && openPath(p));
+window.__nk = { S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow }; // 확인용

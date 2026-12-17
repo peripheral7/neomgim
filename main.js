@@ -118,7 +118,7 @@ function createWindow(file) {
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith('app://local/')) e.preventDefault();
   });
-  win.loadURL('app://local/app/index.html');
+  win.loadURL('app://local/app/shell.html');
   return win;
 }
 
@@ -127,7 +127,15 @@ const winOf = (e) => BrowserWindow.fromWebContents(e.sender);
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', (_e, argv) => createWindow(fileFromArgv(argv)));
+  // 둘째 실행: 켜져 있는 창에 탭으로
+  app.on('second-instance', (_e, argv) => {
+    const file = fileFromArgv(argv);
+    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+    if (!win) { createWindow(file); return; }
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    if (file) win.webContents.send('open-file', path.resolve(file));
+  });
 
   app.whenReady().then(() => {
     protocol.handle('app', (req) => {

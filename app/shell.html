@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src 'self'">
+<title>넘김</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+
+<header id="tabs">
+  <div id="strip" role="tablist" aria-label="열린 문서"></div>
+  <button class="tbtn" id="newTab" data-tip="새 탭 (Ctrl+T)" aria-label="새 탭">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+  </button>
+  <div id="gap"></div>
+  <div id="win">
+    <button class="wbtn" id="wMin" aria-label="최소화"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg></button>
+    <button class="wbtn" id="wMax" aria-label="최대화"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15"/></svg></button>
+    <button class="wbtn close" id="wClose" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+  </div>
+</header>
+
+<main id="frames"></main>
+<div id="tip" role="tooltip" hidden></div>
+
+<script type="module" src="shell.js"></script>
+</body>
+</html>

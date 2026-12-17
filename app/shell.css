@@ -1,0 +1,76 @@
+/* 넘김 탭 줄 — 값은 tokens.css */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--fg); }
+body {
+  font: 13px/1.4 "Pretendard Variable", Pretendard, "Malgun Gothic", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none;
+  --tab-max: 220px;
+  --tab-min: 72px;
+}
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+#tabs {
+  position: fixed; left: 0; right: 0; top: 0; height: var(--tabs-h); z-index: var(--z-bar);
+  display: flex; align-items: flex-end; padding-left: 8px;
+  background: #151518; -webkit-app-region: drag;
+}
+body.fs #tabs { display: none; }
+#strip { display: flex; align-items: flex-end; min-width: 0; height: 100%; gap: 2px; padding-top: 5px; }
+#gap { flex: 1; min-width: 64px; height: 100%; } /* 끌기 자리 */
+
+.tab {
+  position: relative; display: flex; align-items: center; gap: 2px;
+  flex: 0 1 var(--tab-max); min-width: var(--tab-min); height: 100%; padding: 0 4px 0 12px;
+  border-radius: 9px 9px 0 0; color: var(--fg-2); cursor: default;
+  -webkit-app-region: no-drag;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease, translate 120ms ease-out;
+}
+.tab:hover { background: rgba(255, 255, 255, 0.06); }
+.tab.on { background: #26262b; color: var(--fg); }
+.tab.out { opacity: 0.55; translate: 0 10px; } /* 떼어 내는 중 */
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tab .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .x {
+  flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  display: grid; place-items: center; cursor: pointer; opacity: 0;
+  transition: background-color 120ms ease, opacity 120ms ease, scale 100ms ease-out;
+}
+.tab:hover .x, .tab.on .x, .tab .x:focus-visible { opacity: 0.75; }
+.tab .x:hover { background: var(--hover); opacity: 1; }
+.tab .x:active { scale: 0.92; }
+.tab .x svg { width: 13px; height: 13px; }
+.tab .det { display: none; }
+body.multi .tab .det { display: grid; }
+
+svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tbtn {
+  flex: none; align-self: center; width: 28px; height: 28px; margin-left: 4px; padding: 0; border: 0; border-radius: var(--r-s);
+  background: transparent; display: grid; place-items: center; cursor: pointer; -webkit-app-region: no-drag;
+  transition: background-color 120ms ease, scale 100ms ease-out;
+}
+.tbtn:hover { background: var(--hover); }
+.tbtn:active { background: var(--press); scale: 0.95; }
+.tbtn svg { width: 16px; height: 16px; }
+#win { display: flex; height: 100%; -webkit-app-region: no-drag; }
+.wbtn { width: 46px; height: 100%; padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; transition: background-color 120ms ease; }
+.wbtn:hover { background: var(--hover); }
+.wbtn.close:hover { background: #e81123; }
+.wbtn svg { width: 12px; height: 12px; stroke-width: 1.2; }
+.tbtn:focus-visible, .wbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+#frames { position: fixed; left: 0; right: 0; top: var(--tabs-h); bottom: 0; }
+body.fs #frames { top: 0; }
+#frames iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); visibility: hidden; }
+#frames iframe.on { visibility: visible; }
+
+#tip {
+  position: fixed; z-index: var(--z-over); pointer-events: none; white-space: nowrap;
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 9px; border-radius: 7px; font-size: 12px; line-height: 1.3; color: #fff;
+  background: rgba(44, 44, 48, 0.96); border: 1px solid var(--glass-edge);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+#tip kbd { font: inherit; font-size: 11px; color: var(--fg-2); padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); }
+
+@media (prefers-reduced-motion: reduce) { .tab, .tab .x, .tbtn { transition-duration: 1ms; } }

@@ -24,6 +24,14 @@
 - 막대의 배율 칸에 숫자를 넣고 `Enter` 를 누르면 그 배율로 봅니다.
 - 설정(톱니 단추)에서 애니메이션을 끕니다.
 
+## 탭
+
+- PDF 를 더 열면 같은 창에 탭이 생깁니다. `Ctrl+O`, 끌어다 놓기, 탐색기에서 더블클릭 모두 탭으로 열립니다.
+- 이미 열린 파일을 다시 열면 그 탭으로 갑니다.
+- 탭을 아래로 끌거나 탭의 떼기 단추를 누르면 새 창으로 떨어집니다. 보던 쪽과 표시는 이어집니다.
+- `Ctrl+Tab` · `Ctrl+Shift+Tab` 으로 탭을 오가고, `Ctrl+W` 로 닫고, `Ctrl+T` 로 새 탭을 엽니다.
+- 전체 화면에서는 탭 줄이 숨습니다.
+
 ## 글쇠
 
 | 글쇠 | 하는 일 |
@@ -92,7 +100,9 @@ npm start
 npm run pack
 ```
 
-- 화면: `app/index.html` · `app/style.css`(색 · 간격 · 시간 값은 맨 위 토큰) · `app/viewer.js`
+- 탭 줄: `app/shell.html` · `app/shell.css` · `app/shell.js`. 탭 하나가 뷰어 iframe 하나입니다.
+- 뷰어: `app/index.html` · `app/style.css` · `app/viewer.js`
+- 색 · 간격 · 시간 값: `app/tokens.css` 한 곳
 - 창 · 파일 · 저장: `main.js` · `preload.js`
 - 아이콘: `app/icon.svg` 를 고친 뒤 `node_modules\electron\dist\electron.exe build\make-icon.js`
 - 쓰는 것: Electron(MIT), PDF.js(Apache-2.0), pdf-lib(MIT), tesseract.js(Apache-2.0), Pretendard(OFL-1.1)

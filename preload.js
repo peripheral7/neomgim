@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('host', {
   win: (action, arg) => ipcRenderer.invoke('win', action, arg),
   pathOf: (file) => webUtils.getPathForFile(file),
   on: (ch, fn) => {
-    if (ch !== 'fullscreen' && ch !== 'maximized') return;
+    if (ch !== 'fullscreen' && ch !== 'maximized' && ch !== 'open-file') return;
     ipcRenderer.on(ch, (_e, v) => fn(v));
   },
 });
