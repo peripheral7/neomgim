@@ -121,8 +121,16 @@ const AI_VERSION = '2026-10-21';
 const AI_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'];
 const AI_MAX_TOKENS_CAP = 16000;
 const OAI_BASE = (!app.isPackaged && process.env.NK_OAI_BASE) || 'https://api.openai.com'; // 시험 때만 바꿈
-const OAI_MODEL_RE = /^[A-Za-z0-9._:-]{1,80}$/;
-const aiKeyFile = (provider) => path.join(userDir(), provider === 'openai' ? 'ai-key-openai.bin' : 'ai-key.bin');
+const BAZE_BASE = (!app.isPackaged && process.env.NK_BAZE_BASE) || 'https://factchat-cloud.mindlogic.ai/v1/gateway'; // 챗쿠(ChatKHU) = BAZE API Gateway
+const OAI_MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
+const AI_CHECK_MS = 12000;
+const AI_DETAIL_MAX = 300;
+// OpenAI 꼴로 말하는 서비스
+const OAI_KIND = {
+  openai: { chat: OAI_BASE + '/v1/chat/completions', models: OAI_BASE + '/v1/models', file: 'ai-key-openai.bin' },
+  baze: { chat: BAZE_BASE + '/chat/completions/', models: BAZE_BASE + '/models/?type=llm', file: 'ai-key-baze.bin' },
+};
+const aiKeyFile = (provider) => path.join(userDir(), OAI_KIND[provider]?.file || 'ai-key.bin');
 const aiRuns = new Map(); // id → AbortController
 
 async function aiKeyRead(provider) {
@@ -134,7 +142,47 @@ async function aiKeyRead(provider) {
     return null;
   }
 }
-const AI_ERRORS = { 400: '요청을 보내지 못했어요', 401: 'API 키가 맞지 않아요', 403: '이 키로는 쓸 수 없어요', 404: '모델을 찾지 못했어요', 413: '보낸 내용이 너무 커요', 429: '요청이 많아요. 잠시 뒤 다시 해 주세요', 529: 'AI 서버가 바빠요. 잠시 뒤 다시 해 주세요' };
+const AI_ERRORS = {
+  400: '요청이 받아들여지지 않았어요', 401: 'API 키가 맞지 않아요', 402: '크레딧(잔액)이 부족해요', 403: '이 키로는 이 모델이나 기능을 쓸 수 없어요',
+  404: '모델을 찾지 못했어요', 408: '응답이 너무 늦어요. 다시 해 주세요', 413: '보낸 내용이 너무 커요', 422: '요청이 받아들여지지 않았어요',
+  429: '요청이 많거나 한도를 넘었어요. 잠시 뒤 다시 해 주세요', 504: '응답이 너무 늦어요. 다시 해 주세요', 529: 'AI 서버가 바빠요. 잠시 뒤 다시 해 주세요',
+};
+const aiErrorText = (status) => AI_ERRORS[status] || (status >= 500 ? 'AI 서버에 문제가 있어요. 잠시 뒤 다시 해 주세요' : AI_ERRORS[400]);
+// 서버가 준 오류 글(서비스마다 꼴이 다름)
+async function aiDetail(res) {
+  try {
+    const raw = await res.text();
+    let d = raw;
+    try { const j = JSON.parse(raw); d = j?.error?.message || j?.message || j?.detail || (typeof j?.error === 'string' ? j.error : raw); } catch { /* JSON 아님 */ }
+    return String(typeof d === 'string' ? d : JSON.stringify(d)).replace(/\s+/g, ' ').trim().slice(0, AI_DETAIL_MAX);
+  } catch { return ''; }
+}
+const aiHttpError = async (res, model) => ({ error: { status: res.status, message: aiErrorText(res.status), detail: await aiDetail(res), model } });
+const aiNetError = (e) => {
+  if (e.name === 'AbortError') return { error: { status: 0, message: '멈췄어요', aborted: true } };
+  if (e.name === 'TimeoutError') return { error: { status: 408, message: AI_ERRORS[408], detail: '' } };
+  console.error('ai call', e.message);
+  return { error: { status: e.ai ? 529 : -1, message: e.ai ? '답을 받다가 끊겼어요. 다시 해 주세요' : '인터넷 연결을 확인해 주세요', detail: e.ai ? e.message : String(e.cause?.code || e.message || '').slice(0, AI_DETAIL_MAX) } };
+};
+
+// 키가 맞는지 모델 목록을 한 번 불러 본다. key 가 없으면 저장된 키로
+async function aiCheck(provider, key) {
+  const k = key || (await aiKeyRead(provider));
+  if (!k) return { ok: false, status: 401, message: 'API 키를 먼저 넣어 주세요' };
+  const o = OAI_KIND[provider];
+  try {
+    const res = await fetch(o ? o.models : AI_BASE + '/v1/models', {
+      signal: AbortSignal.timeout(AI_CHECK_MS),
+      headers: o ? { authorization: 'Bearer ' + k } : { 'x-api-key': k, 'anthropic-version': AI_VERSION },
+    });
+    if (!res.ok) return { ok: false, status: res.status, message: aiErrorText(res.status), detail: await aiDetail(res) };
+    const j = await res.json().catch(() => ({}));
+    return { ok: true, models: (j.data || []).map((x) => x.id).filter((id) => typeof id === 'string' && OAI_MODEL_RE.test(id)).slice(0, 300) };
+  } catch (e) {
+    const r = aiNetError(e).error;
+    return { ok: false, status: r.status, message: r.message, detail: r.detail };
+  }
+}
 
 // 스트림을 읽어 글자는 바로 화면에 보내고, 끝나면 전체 블록을 돌려준다
 // Claude 꼴 요청을 OpenAI Chat Completions 꼴로
@@ -167,22 +215,18 @@ function toOpenAI(body) {
 }
 
 async function aiCallOpenAI(sender, id, body) {
-  const key = await aiKeyRead('openai');
+  const key = await aiKeyRead(body.provider);
   if (!key) return { error: { status: 401, message: 'API 키를 먼저 넣어 주세요' } };
-  if (!body || !OAI_MODEL_RE.test(String(body.model || '')) || !Array.isArray(body.messages)) return { error: { status: 400, message: '모델 이름을 확인해 주세요' } };
+  if (!body || !OAI_MODEL_RE.test(String(body.model || '')) || !Array.isArray(body.messages)) return { error: { status: 404, message: '모델 이름을 확인해 주세요', model: String(body?.model || '') } };
   const ctl = new AbortController();
   aiRuns.set(id, ctl);
   try {
-    const res = await fetch(OAI_BASE + '/v1/chat/completions', {
+    const res = await fetch(OAI_KIND[body.provider].chat, {
       method: 'POST', signal: ctl.signal,
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
       body: JSON.stringify(toOpenAI(body)),
     });
-    if (!res.ok) {
-      let detail = '';
-      try { detail = (await res.json())?.error?.message || ''; } catch { /* 본문 없음 */ }
-      return { error: { status: res.status, message: AI_ERRORS[res.status] || (res.status >= 500 ? AI_ERRORS[529] : AI_ERRORS[400]), detail } };
-    }
+    if (!res.ok) return aiHttpError(res, body.model);
     let text = '', finish = null, usage = {};
     const calls = []; // index → {id, name, args}
     const dec = new TextDecoder();
@@ -222,16 +266,14 @@ async function aiCallOpenAI(sender, id, body) {
     }
     return { content, stop_reason: calls.some(Boolean) ? 'tool_use' : finish === 'length' ? 'max_tokens' : 'end_turn', usage };
   } catch (e) {
-    if (e.name === 'AbortError') return { error: { status: 0, message: '멈췄어요', aborted: true } };
-    console.error('ai call', e.message);
-    return { error: { status: e.ai ? 529 : -1, message: e.ai ? AI_ERRORS[529] : '인터넷 연결을 확인해 주세요', detail: e.message } };
+    return aiNetError(e);
   } finally {
     aiRuns.delete(id);
   }
 }
 
 async function aiCall(sender, id, body) {
-  if (body?.provider === 'openai') return aiCallOpenAI(sender, id, body);
+  if (OAI_KIND[body?.provider]) return aiCallOpenAI(sender, id, body);
   if (body) body = { ...body, provider: undefined };
   const key = await aiKeyRead();
   if (!key) return { error: { status: 401, message: 'API 키를 먼저 넣어 주세요' } };
@@ -245,11 +287,7 @@ async function aiCall(sender, id, body) {
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': AI_VERSION },
       body: JSON.stringify({ ...body, max_tokens: Math.min(body.max_tokens || 1024, AI_MAX_TOKENS_CAP), stream: true }),
     });
-    if (!res.ok) {
-      let detail = '';
-      try { detail = (await res.json())?.error?.message || ''; } catch { /* 본문 없음 */ }
-      return { error: { status: res.status, message: AI_ERRORS[res.status] || (res.status >= 500 ? AI_ERRORS[529] : AI_ERRORS[400]), detail } };
-    }
+    if (!res.ok) return aiHttpError(res, body.model);
     const blocks = [];
     const partial = {}; // index → tool 입력 조각
     let stop = null, usage = {};
@@ -290,9 +328,7 @@ async function aiCall(sender, id, body) {
     }
     return { content: blocks.filter(Boolean), stop_reason: stop, usage };
   } catch (e) {
-    if (e.name === 'AbortError') return { error: { status: 0, message: '멈췄어요', aborted: true } };
-    console.error('ai call', e.message);
-    return { error: { status: e.ai ? 529 : -1, message: e.ai ? AI_ERRORS[529] : '인터넷 연결을 확인해 주세요', detail: e.message } };
+    return aiNetError(e);
   } finally {
     aiRuns.delete(id);
   }
@@ -437,12 +473,14 @@ if (!app.requestSingleInstanceLock()) {
       if (action === 'set') {
         const k = String(value || '').trim();
         if (!k) return { has: false };
+        if (!(safeStorage.isAsyncEncryptionAvailable ? await safeStorage.isAsyncEncryptionAvailable() : safeStorage.isEncryptionAvailable())) return { has: false, reason: 'no-crypto' };
         const enc = safeStorage.encryptStringAsync ? await safeStorage.encryptStringAsync(k) : safeStorage.encryptString(k);
         await fsp.mkdir(userDir(), { recursive: true });
         await fsp.writeFile(aiKeyFile(provider), enc);
       } else if (action === 'clear') await fsp.rm(aiKeyFile(provider), { force: true });
       return { has: !!(await aiKeyRead(provider)) };
     });
+    ipcMain.handle('ai-check', (_e, provider, key) => aiCheck(provider, key ? String(key).trim() : null));
     ipcMain.handle('ai-call', (e, id, body) => aiCall(e.sender, String(id), body));
     ipcMain.handle('ai-abort', (_e, id) => { aiRuns.get(String(id))?.abort(); });
     ipcMain.handle('ai-doc-get', (_e, p) => readJson(aiFile(p), null));

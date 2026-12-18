@@ -14,6 +14,7 @@ const OA_ANSWER_MODEL = 'gpt-6.3-astra';
 const OA_DIGEST_MODEL = 'gpt-6-luna';
 const PROVIDERS = [
   { id: 'claude', name: 'Claude', keyTitle: 'Claude API 키를 넣어 주세요', keyHelp: 'platform.claude.com 의 API Keys 에서 만든 키예요.', hint: 'sk-ant-…' },
+  { id: 'baze', name: '챗쿠 (ChatKHU)', keyTitle: '챗쿠 API 키를 넣어 주세요', keyHelp: 'ChatKHU 의 BAZE API 키예요. 쓸 수 있는 모델은 키를 넣으면 불러와요.', hint: 'API 키' },
   { id: 'openai', name: 'ChatGPT (OpenAI)', keyTitle: 'OpenAI API 키를 넣어 주세요', keyHelp: 'platform.openai.com 의 API keys 에서 만든 키예요.', hint: 'sk-…' },
 ];
 const STYLES = [
@@ -25,6 +26,13 @@ const STYLES = [
   { id: 'custom', name: '직접 쓰기', text: '' },
 ];
 const STYLE_MAX = 600;
+const KEY_MIN = 20; // 이보다 짧으면 덜 복사된 키
+const MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
+// 이름을 적어 넣는 서비스의 모델 설정 칸 → prefs 열쇠 · 기본값 · 미리 보여 줄 목록
+const TYPED = {
+  openai: { answer: 'oaAnswer', digest: 'oaDigest', defs: { answer: OA_ANSWER_MODEL, digest: OA_DIGEST_MODEL }, list: () => OA_MODELS },
+  baze: { answer: 'bzAnswer', digest: 'bzDigest', defs: { answer: 'claude-sonnet-5-5', digest: 'claude-haiku-5-5' }, list: () => prefs.bzModels },
+};
 const ANSWER_MODEL = 'claude-sonnet-5-5';
 const DIGEST_MODEL = 'claude-haiku-5-5';
 const IMG_LONG_EDGE = 1288; // 보내는 슬라이드 그림 긴 변(px) = 28px 조각 46개
@@ -126,10 +134,10 @@ const ANNOTATE_TOOL = {
 let ctx = null; // 뷰어가 내주는 것
 let host = null;
 const A = { path: null, digest: {}, chat: [], usage: { in: 0, out: 0 }, scope: null, marks: {} };
-const prefs = { provider: 'claude', answer: ANSWER_MODEL, digest: DIGEST_MODEL, oaAnswer: OA_ANSWER_MODEL, oaDigest: OA_DIGEST_MODEL, style: 'default', custom: '' };
+const prefs = { provider: 'claude', answer: ANSWER_MODEL, digest: DIGEST_MODEL, oaAnswer: OA_ANSWER_MODEL, oaDigest: OA_DIGEST_MODEL, bzAnswer: 'claude-sonnet-5-5', bzDigest: 'claude-haiku-5-5', bzModels: [], style: 'default', custom: '' };
 const savePrefs = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 const provider = () => PROVIDERS.find((p) => p.id === prefs.provider) || PROVIDERS[0];
-const modelOf = (kind) => (prefs.provider === 'openai' ? (kind === 'answer' ? prefs.oaAnswer : prefs.oaDigest) : prefs[kind]);
+const modelOf = (kind) => (TYPED[prefs.provider] ? prefs[TYPED[prefs.provider][kind]] : prefs[kind]);
 function styleText() {
   const t = prefs.style === 'custom' ? prefs.custom.trim().slice(0, STYLE_MAX) : STYLES.find((s) => s.id === prefs.style)?.text;
   return t ? `\n\n답변 형식(사용자가 고름): ${t}` : '';
@@ -178,8 +186,8 @@ function build() {
       <label class="aiRow"><span>서비스</span><select id="aiProvider"></select></label>
       <label class="aiRow" data-for="claude"><span>답하는 모델</span><select id="aiAnswerModel"></select></label>
       <label class="aiRow" data-for="claude"><span>읽어 두는 모델</span><select id="aiDigestModel"></select></label>
-      <label class="aiRow" data-for="openai"><span>답하는 모델</span><input class="txt" id="aiOaAnswer" list="aiOaList" spellcheck="false" autocomplete="off"></label>
-      <label class="aiRow" data-for="openai"><span>읽어 두는 모델</span><input class="txt" id="aiOaDigest" list="aiOaList" spellcheck="false" autocomplete="off"></label>
+      <label class="aiRow" data-for="typed"><span>답하는 모델</span><input class="txt" id="aiOaAnswer" list="aiOaList" spellcheck="false" autocomplete="off"></label>
+      <label class="aiRow" data-for="typed"><span>읽어 두는 모델</span><input class="txt" id="aiOaDigest" list="aiOaList" spellcheck="false" autocomplete="off"></label>
       <datalist id="aiOaList"></datalist>
       <label class="aiRow"><span>답변 형식</span><select id="aiStyle"></select></label>
       <textarea class="txt" id="aiStyleCustom" rows="3" placeholder="예: 영어 용어는 괄호로 같이 적고, 끝에 한 줄 요약" aria-label="답변 형식 직접 쓰기" hidden></textarea>
@@ -194,6 +202,7 @@ function build() {
         <h3 id="aiKeyTitle"></h3>
         <p id="aiKeyHelp"></p>
         <input id="aiKeyIn" class="txt" type="password" aria-label="API 키" autocomplete="off" spellcheck="false">
+        <p id="aiKeyErr" role="alert" hidden></p>
         <button class="primary" id="aiKeySave">저장</button>
       </section>
       <section id="aiScope" hidden>
@@ -244,12 +253,21 @@ function build() {
   }
   el.aiProvider.addEventListener('change', () => setProvider(el.aiProvider.value));
   el.aiKeyProvider.addEventListener('click', (e) => { const b = e.target.closest('[data-provider]'); if (b) setProvider(b.dataset.provider); });
-  for (const id of OA_MODELS) { const o = h('option'); o.value = id; el.aiOaList.append(o); }
-  for (const [inp, key, def] of [[el.aiOaAnswer, 'oaAnswer', OA_ANSWER_MODEL], [el.aiOaDigest, 'oaDigest', OA_DIGEST_MODEL]]) {
-    inp.value = prefs[key];
+  for (const [inp, kind] of [[el.aiOaAnswer, 'answer'], [el.aiOaDigest, 'digest']]) {
     inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
-    inp.addEventListener('change', () => { prefs[key] = inp.value.trim() || def; inp.value = prefs[key]; savePrefs(); });
+    inp.addEventListener('change', () => {
+      const t = TYPED[prefs.provider];
+      if (!t) return;
+      const v = inp.value.trim();
+      if (v && !MODEL_RE.test(v)) { ctx.toast('모델 이름에는 영문 · 숫자와 . - _ : / 만 쓸 수 있어요'); inp.value = prefs[t[kind]]; return; }
+      prefs[t[kind]] = v || t.defs[kind];
+      inp.value = prefs[t[kind]];
+      savePrefs();
+      const known = t.list();
+      if (known.length && !known.includes(prefs[t[kind]])) ctx.toast(`「${prefs[t[kind]]}」은 목록에 없는 이름이에요. 맞는지 확인해 주세요`);
+    });
   }
+  el.aiKeyIn.addEventListener('input', () => keyError(''));
   for (const s of STYLES) { const o = h('option', null, s.name); o.value = s.id; el.aiStyle.append(o); }
   el.aiStyle.value = prefs.style;
   el.aiStyleCustom.value = prefs.custom;
@@ -298,7 +316,13 @@ function build() {
 function paintPrefs() {
   const p = provider();
   el.aiProvider.value = p.id;
-  for (const r of el.aiMenu.querySelectorAll('[data-for]')) r.hidden = r.dataset.for !== p.id;
+  const t = TYPED[p.id];
+  for (const r of el.aiMenu.querySelectorAll('[data-for]')) r.hidden = r.dataset.for !== (t ? 'typed' : 'claude');
+  if (t) {
+    el.aiOaAnswer.value = prefs[t.answer];
+    el.aiOaDigest.value = prefs[t.digest];
+    el.aiOaList.replaceChildren(...t.list().map((id) => { const o = h('option'); o.value = id; return o; }));
+  }
   for (const b of el.aiKeyProvider.children) b.classList.toggle('on', b.dataset.provider === p.id);
   el.aiKeyTitle.textContent = p.keyTitle;
   el.aiKeyHelp.textContent = p.keyHelp;
@@ -306,11 +330,14 @@ function paintPrefs() {
   el.aiStyleCustom.hidden = prefs.style !== 'custom';
 }
 function setProvider(id) {
+  if (run.busy && id !== prefs.provider) ctx.toast('답을 받는 중에는 서비스를 바꿀 수 없어요');
   if (run.busy || id === prefs.provider) { paintPrefs(); return; }
+  keyError('');
   prefs.provider = id;
   savePrefs();
   paintPrefs();
   refresh();
+  if (id === 'baze' && !prefs.bzModels.length) host.aiCheck('baze').then((c) => { if (c.ok && prefs.provider === 'baze') gotModels('baze', c.models); });
 }
 
 // ── 열고 닫기 ──
@@ -350,13 +377,82 @@ function paintUsage() {
   el.aiUsage.textContent = `이 문서에 쓴 토큰: 입력 ${A.usage.in.toLocaleString()} · 출력 ${A.usage.out.toLocaleString()}`;
 }
 
+function keyError(text) {
+  el.aiKeyErr.textContent = text;
+  el.aiKeyErr.hidden = !text;
+  el.aiKeyIn.classList.toggle('bad', !!text);
+}
+// 넣은 키의 모양을 먼저 본다. 고칠 말을 돌려주고, 괜찮으면 ''
+function keyProblem(v) {
+  if (!v) return '키를 붙여 넣어 주세요.';
+  if (/\s/.test(v)) return '키 가운데에 빈칸이나 줄바꿈이 있어요. 키만 다시 복사해 주세요.';
+  if (/[^\x21-\x7e]/.test(v)) return '키에 한글이나 특수 글자가 섞였어요. 키만 다시 복사해 주세요.';
+  if (v.length < KEY_MIN) return '키가 너무 짧아요. 끝까지 복사됐는지 확인해 주세요.';
+  const ant = v.startsWith('sk-ant-');
+  if (prefs.provider === 'claude' && !ant) return 'Claude 키는 sk-ant- 로 시작해요. 다른 서비스의 키라면 위에서 서비스를 바꿔 주세요.';
+  if (prefs.provider !== 'claude' && ant) return '이 키는 Claude 키예요. 위에서 Claude 를 골라 주세요.';
+  return '';
+}
 async function saveKey() {
-  const v = el.aiKeyIn.value.trim();
-  if (!v) { el.aiKeyIn.focus(); return; }
-  const { has } = await host.aiKey('set', v, prefs.provider);
+  if (el.aiKeySave.disabled) return;
+  const v = el.aiKeyIn.value.trim().replace(/^["'`]+|["'`]+$/g, '').replace(/^Bearer\s+/i, '');
+  const bad = keyProblem(v);
+  if (bad) { keyError(bad); el.aiKeyIn.focus(); return; }
+  const id = prefs.provider;
+  el.aiKeySave.disabled = true;
+  el.aiKeySave.textContent = '확인하는 중';
+  const chk = await host.aiCheck(id, v);
+  el.aiKeySave.disabled = false;
+  el.aiKeySave.textContent = '저장';
+  if (id !== prefs.provider) return;
+  if (!chk.ok && (chk.status === 401 || chk.status === 403)) {
+    keyError(`${provider().name} 에서 이 키를 받아 주지 않았어요. 키를 다시 복사하거나 새로 만들어 주세요.` + (chk.detail ? ` (${chk.detail})` : ''));
+    el.aiKeyIn.select();
+    return;
+  }
+  const r = await host.aiKey('set', v, id);
+  if (!r.has) { keyError(r.reason === 'no-crypto' ? '이 PC 에서 키를 암호화해 저장할 수 없어요.' : '키를 저장하지 못했어요. 다시 해 주세요.'); return; }
   el.aiKeyIn.value = '';
-  if (!has) { ctx.toast('키를 저장하지 못했어요'); return; }
+  keyError('');
+  if (chk.ok) gotModels(id, chk.models);
+  else ctx.toast(chk.status === -1 || chk.status === 408 ? '인터넷이 안 돼 키를 확인하지 못했어요. 저장은 해 뒀어요' : `키를 확인하지 못했어요(${chk.message}). 저장은 해 뒀어요`);
   refresh();
+}
+// 서비스가 알려 준 모델 목록: 챗쿠는 이 목록으로 고르게 하고, 고른 모델이 없으면 알린다
+function gotModels(id, models) {
+  if (id !== 'baze' || !models?.length) return;
+  prefs.bzModels = models;
+  savePrefs();
+  paintPrefs();
+  const miss = ['answer', 'digest'].filter((k) => !models.includes(prefs[TYPED.baze[k]]));
+  if (miss.length) {
+    el.aiMenu.hidden = false;
+    ctx.toast('이 키로 쓸 수 있는 모델을 불러왔어요. 모델을 골라 주세요');
+    (miss[0] === 'answer' ? el.aiOaAnswer : el.aiOaDigest).focus();
+  }
+}
+
+// 오류를 대화에 적고 토스트로도 띄운다. 무엇을 하면 되는지까지
+function showError(err, where) {
+  if (!err || err.aborted) return;
+  const st = err.status;
+  const name = provider().name;
+  let text = err.message, action = null;
+  if (st === 401) text = `${name} 키가 맞지 않아 지웠어요. 키를 다시 넣어 주세요.`;
+  else if (st === 404) { text = `모델 「${err.model || modelOf('answer')}」을 찾지 못했어요. 모델 이름을 확인해 주세요.`; action = 'model'; }
+  else if (st === 403) { text = `이 키로는 「${err.model || modelOf('answer')}」 모델을 쓸 수 없어요. 다른 모델을 골라 주세요.`; action = 'model'; }
+  else if (st === 402) text = `${name} 크레딧(잔액)이 부족해요. 충전한 뒤 다시 해 주세요.`;
+  else if (st === 413) text = '보낸 내용이 너무 커요. 「이 쪽만 읽기」로 범위를 줄이거나 대화를 지워 주세요.';
+  else if (st === 400 || st === 422) action = 'model';
+  if (where) text = `${where}: ${text}`;
+  const n = addNote(text, true);
+  if (err.detail && st !== 401) n.append(h('small', null, err.detail));
+  if (action === 'model') {
+    const b = h('button', 'clr', '모델 바꾸기');
+    b.addEventListener('click', () => { el.aiMenu.hidden = false; paintUsage(); (TYPED[prefs.provider] ? el.aiOaAnswer : el.aiAnswerModel).focus(); });
+    n.append(' ', b);
+  }
+  ctx.toast(text);
 }
 
 // ── 저장 ──
@@ -365,7 +461,7 @@ function saveSoon() {
   const path = A.path;
   if (!path) return;
   const snap = { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks };
-  saveT = setTimeout(() => host.aiDocSet(path, snap), SAVE_MS);
+  saveT = setTimeout(() => host.aiDocSet(path, snap).catch(() => ctx.toast('AI 기록을 저장하지 못했어요. 디스크 공간을 확인해 주세요')), SAVE_MS);
 }
 function addUsage(u) {
   if (!u) return;
@@ -722,7 +818,7 @@ async function digestPage(p) {
   const r = await call({ model: modelOf('digest'), max_tokens: DIGEST_MAX_TOKENS, system: DIGEST_SYSTEM, messages: [{ role: 'user', content: [image, { type: 'text', text }] }] });
   if (r.error) return r;
   const out = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-  if (!out) return { error: { status: -2, message: '읽은 내용이 비어 있어요' } };
+  if (!out) return { error: { status: -2, message: r.stop_reason === 'max_tokens' ? '모델이 생각만 하다 끝났어요. 다른 모델로 바꿔 주세요' : '모델이 빈 답을 보냈어요. 다시 하거나 다른 모델로 바꿔 주세요' } };
   A.digest[p] = out;
   saveSoon();
   return {};
@@ -740,7 +836,7 @@ async function readPages(list) {
   run.stop = false;
   setSending(true);
   el.aiRead.hidden = false;
-  let done = 0, failed = null;
+  let done = 0, failed = null, failedPage = 0;
   const paint = () => {
     el.aiReadText.textContent = todo.length > 1 ? `${done} / ${todo.length}쪽 읽는 중` : `${todo[0]}쪽 읽는 중`;
     el.aiReadBar.firstElementChild.style.width = (done / todo.length) * 100 + '%';
@@ -752,7 +848,7 @@ async function readPages(list) {
     while (queue.length && !run.stop && !failed && A.path === path) {
       const p = queue.shift();
       const r = await digestPage(p);
-      if (r.error) { if (!r.error.aborted) failed = r.error; return; }
+      if (r.error) { if (!r.error.aborted) { failed = r.error; failedPage = p; } return; }
       done++;
       paint();
     }
@@ -763,7 +859,7 @@ async function readPages(list) {
   setSending(false);
   paintStatus();
   if (failed) {
-    addNote(failed.message, true);
+    showError(failed, `${failedPage}쪽을 읽지 못했어요`);
     if (failed.status === 401) { await host.aiKey('clear', null, prefs.provider); refresh(); }
     return false;
   }
@@ -870,13 +966,14 @@ async function ask() {
 
   const past = A.chat.slice(-HISTORY_TURNS * 2).map((m) => ({ role: m.role, content: m.text }));
   const messages = [...past, { role: 'user', content: `[지금 보는 쪽: ${p}쪽 / 전체 ${nPages()}쪽]\n${q}` }];
-  let error = null;
+  let error = null, lastStop = null;
   for (let round = 0; round <= TOOL_ROUNDS; round++) {
     const r = await call({
       model: modelOf('answer'), max_tokens: ANSWER_MAX_TOKENS, system: systemBlocks(), messages,
       tools: [VIEW_TOOL, ANNOTATE_TOOL], cache_control: { type: 'ephemeral' },
     }, onText);
     if (r.error) { error = r.error; break; }
+    lastStop = r.stop_reason;
     if (r.stop_reason !== 'tool_use' || round === TOOL_ROUNDS) break;
     messages.push({ role: 'assistant', content: r.content });
     const results = [];
@@ -910,10 +1007,17 @@ async function ask() {
   if (A.path !== path) return;
   if (error && !shown) {
     bubble.remove();
-    if (!error.aborted) addNote(error.message, true);
+    showError(error);
+    if (!error.aborted && !el.aiIn.value) el.aiIn.value = q; // 다시 보내기 쉽게 질문을 되돌려 둠
     if (error.status === 401) { await host.aiKey('clear', null, prefs.provider); refresh(); }
+  } else if (!error && !shown.trim()) {
+    bubble.remove();
+    showError({ status: -2, message: lastStop === 'max_tokens' ? '답이 나오기 전에 길이 한도에 닿았어요. 질문을 나눠서 물어봐 주세요' : lastStop === 'refusal' ? '모델이 이 질문에는 답하지 않았어요' : '모델이 빈 답을 보냈어요. 다시 물어봐 주세요' });
+    if (!el.aiIn.value) el.aiIn.value = q;
   } else {
-    if (error && !error.aborted) addNote(error.message, true);
+    showError(error, error ? '답이 중간에 끊겼어요' : '');
+    if (!error && lastStop === 'max_tokens') addNote('답이 길어서 여기서 끊겼어요. 「이어서」라고 물어보세요.');
+    if (!error && lastStop === 'tool_use') addNote('슬라이드를 여러 번 확인하다 멈췄어요. 다시 물어보세요.');
     A.chat.push({ role: 'user', text: q }, { role: 'assistant', text: shown.trim() });
   }
   saveSoon();
@@ -935,5 +1039,5 @@ export function initAI(context) {
   window.addEventListener('nk:doc', onDoc);
   window.addEventListener('nk:page', () => { drawMarks(); if (ctx.S.aiOpen && !el.aiScope.hidden) refresh(); });
   if (ctx.S.pdf) onDoc();
-  return { toggle, state: A, run, readPages, ask, el, prefs, setProvider, applyMarks, clearMarks, exportMarks, hasMarks: () => Object.values(A.marks).some((l) => l?.length) };
+  return { toggle, state: A, run, readPages, ask, el, prefs, setProvider, saveKey, showError, applyMarks, clearMarks, exportMarks, hasMarks: () => Object.values(A.marks).some((l) => l?.length) };
 }
