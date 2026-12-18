@@ -189,3 +189,9 @@ body.no-anim #ai *, body.no-anim #aiSide * { animation-duration: 1ms !important;
 .aiHelpCard b { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .aiHelpCard ul { margin: 0; padding-left: 16px; }
 .aiHelpCard li { margin: 3px 0; word-break: keep-all; }
+
+/* 모델이 잊는 곳 */
+.aiCut { align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; padding: 8px 10px; border-radius: var(--r-s); background: rgba(255, 214, 10, 0.1); color: #f0cf6a; font-size: 12px; line-height: 1.5; text-align: center; animation: ai-sec 280ms var(--ease) backwards; -webkit-user-select: none; user-select: none; }
+.aiCut .clr { all: unset; cursor: pointer; padding: 2px 10px; border-radius: 10px; background: rgba(255, 214, 10, 0.2); color: #ffe58a; font-weight: 600; }
+.aiCut .clr:hover { background: rgba(255, 214, 10, 0.32); }
+.aiCut .clr:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

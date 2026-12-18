@@ -373,7 +373,7 @@ function build() {
   el.aiReread.addEventListener('click', () => { if (run.busy) return; delete A.digest[ctx.S.p]; readPages([ctx.S.p], true); });
   el.aiMarksClear.addEventListener('click', () => { const p = ctx.S.p; clearMarks(p); ctx.toast(`${p}쪽의 표시를 지웠어요`); });
   el.aiMarksClearAll.addEventListener('click', () => { clearMarks(); ctx.toast('모든 표시를 지웠어요'); });
-  el.aiClear.addEventListener('click', () => { if (run.busy) { ctx.toast('답을 받는 중에는 지울 수 없어요'); return; } A.chat = []; el.aiLog.replaceChildren(); saveSoon(); ctx.toast('대화를 지웠어요'); });
+  el.aiClear.addEventListener('click', () => clearChat('대화를 지웠어요'));
   el.aiKeyChange.addEventListener('click', () => { if (run.busy) { ctx.toast('답을 받는 중에는 키를 바꿀 수 없어요'); return; } forceKey = true; el.aiMenu.hidden = true; refresh(); });
   el.aiKeyCancel.addEventListener('click', () => { forceKey = false; keyError(''); el.aiKeyIn.value = ''; refresh(); });
   el.aiSideClear = el.side.querySelector('#aiSideClear');
@@ -642,7 +642,8 @@ async function onDoc() {
   setQuote(null);
   drawMarks();
   el.aiLog.replaceChildren();
-  for (const m of A.chat) addBubble(m.role, m.text);
+  for (const m of A.chat) addBubble(m.role, m.text).classList.add('kept');
+  paintCut();
   if (ctx.S.aiOpen) refresh();
   else paintStatus();
 }
@@ -1081,6 +1082,33 @@ function inline(node, text) {
   node.append(text.slice(at));
 }
 
+function clearChat(done) {
+  if (run.busy) { ctx.toast('답을 받는 중에는 지울 수 없어요'); return; }
+  A.chat = [];
+  el.aiLog.replaceChildren();
+  saveSoon();
+  ctx.toast(done);
+  el.aiIn.focus();
+}
+// 모델에게는 최근 HISTORY_TURNS 번만 보낸다. 그보다 앞선 대화가 생기면 어디부터 잊었는지 대화 안에 줄로 보여 준다
+function paintCut(tell) {
+  el.aiLog.querySelector('.aiCut')?.remove();
+  const kept = [...el.aiLog.querySelectorAll('.msg.user.kept')];
+  const lost = kept.length - HISTORY_TURNS;
+  if (lost < 0) return;
+  const cut = h('div', 'aiCut');
+  const btn = h('button', 'clr', '대화 새로 시작');
+  btn.type = 'button';
+  btn.addEventListener('click', () => clearChat('대화를 새로 시작했어요'));
+  if (lost === 0) { // 꼭 찼을 때: 다음다음 질문부터 앞의 대화가 빠진다
+    cut.append(h('span', null, `대화가 ${HISTORY_TURNS}번 찼어요. 한 번 더 묻고 나면 맨 앞 대화부터 하나씩 잊어요.`), btn);
+    el.aiLog.append(cut);
+  } else {
+    cut.append(h('span', null, `이 위의 대화 ${lost}번은 AI 가 기억하지 못해요.`), btn);
+    kept[lost].before(cut);
+  }
+  if (tell && lost === 0) el.aiLog.scrollTop = el.aiLog.scrollHeight;
+}
 function addBubble(role, text) {
   const b = h('div', 'msg ' + role);
   if (role === 'user') b.textContent = text;
@@ -1115,7 +1143,7 @@ async function ask() {
   el.aiIn.style.height = 'auto';
   setQuote(null);
   const said = qt ? `「${qt.text}」\n${q}` : q; // 대화에 남는 글
-  addBubble('user', said);
+  const mine = addBubble('user', said);
 
   // 지금 쪽을 아직 안 읽었으면 먼저 읽는다
   if (!A.digest[p] && !(await readPages([p]))) return;
@@ -1185,6 +1213,8 @@ async function ask() {
     if (!error && lastStop === 'max_tokens') addNote('답이 길어서 여기서 끊겼어요. 「이어서」라고 물어보세요.');
     if (!error && lastStop === 'tool_use') addNote('슬라이드를 여러 번 확인하다 멈췄어요. 다시 물어보세요.');
     A.chat.push({ role: 'user', text: said }, { role: 'assistant', text: shown.trim() });
+    mine.classList.add('kept');
+    paintCut(true);
   }
   saveSoon();
   el.aiIn.focus();
