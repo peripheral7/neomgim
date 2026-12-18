@@ -4,11 +4,9 @@
 // ── 기준 값 ──
 export const AI_W = 380; // 판 폭 (style: --ai-w)
 const MODELS = [
-  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', note: '가장 빠르고 쌈' },
-  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', note: '속도와 품질 균형' },
-  { id: 'claude-opus-5-5', name: 'Opus 5.5', note: '어려운 질문' },
-  { id: 'claude-fable-5-2', name: 'Fable 5.2', note: '가장 깊게 따짐' },
-];
+  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', note: '정확함' },
+  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', note: '빠르고 쌈' },
+]; // Sonnet 까지만 @user
 const OA_MODELS = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini']; // 목록에 없는 이름도 직접 적을 수 있다
 const OA_ANSWER_MODEL = 'gpt-6.3-astra';
 const OA_DIGEST_MODEL = 'gpt-6-luna';
@@ -24,16 +22,12 @@ const STYLES = [
   { id: 'exam', name: '시험 대비 요점', text: '시험에 나올 요점을 중요한 순서로 목록으로 정리합니다. 꼭 외울 것과 이해만 하면 되는 것을 가르고, 헷갈리기 쉬운 점과 나올 만한 문제 꼴을 따로 적습니다.' },
   { id: 'custom', name: '직접 쓰기', text: '' },
 ];
-// 물음표에 올리면 뜨는 글: 사용량을 줄이려고 해 둔 것. 숫자는 위 기준 값에서 가져온다
+// 물음표에 올리면 뜨는 글
+const SAVE_HELP_TITLE = 'API 는 이렇게 써요';
 const SAVE_HELP = () => [
-  '슬라이드 그림은 쪽마다 한 번만 보내고, 읽은 내용을 글로 저장해요.',
-  '질문할 때는 그림 대신 저장한 글을 보내요.',
-  '그림은 글만으로 답하기 어려울 때만 다시 보내요.',
-  `그림은 긴 변 ${IMG_LONG_EDGE}px 로 줄여서 보내요.`,
-  '읽기는 값이 싼 모델이 기본이에요.',
-  `대화는 최근 ${HISTORY_TURNS}번 주고받은 것까지만 보내요.`,
-  '한 번 읽은 쪽은 문서를 다시 열어도 다시 읽지 않아요.',
-  'Claude 는 되풀이해 보내는 글에 캐시 할인을 받아요.',
+  '각 쪽은 처음 한 번만 읽어서 글로 저장해요.',
+  '질문에는 그 글만 보내요.',
+  '글로 부족할 때만 그 쪽 그림을 다시 봐요.',
 ];
 const STYLE_MAX = 600;
 const QUOTE_MAX = 1500; // 선택한 글로 보내는 글자 수
@@ -44,16 +38,16 @@ const QUOTE_ASK = '이 부분을 설명해 줘'; // 질문 없이 보낼 때
 const STEP_MIN_MS = 900; // 「확인하는 중」「읽는 중」이 번쩍 지나가지 않게 보여 주는 최소 시간
 const DONE_SHOW_MS = 800; // 「확인했어요」를 보여 주는 시간
 const READ_STEP_MS = 500, READ_CREEP_S = 14, READ_CREEP_TO = 0.85, READ_FULL_MS = 550; // 읽기 막대: 끝난 만큼은 빨리, 읽는 중인 몫은 길게 한 번에
-const PREFS_V = 1;
+const PREFS_V = 2;
 const KEY_MIN = 20; // 이보다 짧으면 덜 복사된 키
 const MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
 // 이름을 적어 넣는 서비스의 모델 설정 칸 → prefs 열쇠 · 기본값 · 미리 보여 줄 목록
 const TYPED = {
   openai: { answer: 'oaAnswer', digest: 'oaDigest', defs: { answer: OA_ANSWER_MODEL, digest: OA_DIGEST_MODEL }, list: () => OA_MODELS },
-  baze: { answer: 'bzAnswer', digest: 'bzDigest', defs: { answer: 'claude-sonnet-5-5', digest: 'claude-haiku-5-5' }, list: () => prefs.bzModels },
+  baze: { answer: 'bzAnswer', digest: 'bzDigest', defs: { answer: 'claude-sonnet-5-5', digest: 'claude-sonnet-5-5' }, list: () => prefs.bzModels },
 };
 const ANSWER_MODEL = 'claude-sonnet-5-5';
-const DIGEST_MODEL = 'claude-haiku-5-5';
+const DIGEST_MODEL = 'claude-sonnet-5-5'; // 읽은 기록이 모든 답의 바탕이라 정확한 쪽으로 @user
 const IMG_LONG_EDGE = 1288; // 보내는 슬라이드 그림 긴 변(px) = 28px 조각 46개
 const IMG_QUALITY = 0.85;
 const DIGEST_MAX_TOKENS = 6000; // 글이 많은 쪽도 끝까지
@@ -166,7 +160,7 @@ const ANNOTATE_TOOL = {
 let ctx = null; // 뷰어가 내주는 것
 let host = null;
 const A = { path: null, digest: {}, chat: [], usage: { in: 0, out: 0 }, scope: null, marks: {} };
-const prefs = { provider: 'claude', answer: ANSWER_MODEL, digest: DIGEST_MODEL, oaAnswer: OA_ANSWER_MODEL, oaDigest: OA_DIGEST_MODEL, bzAnswer: 'claude-sonnet-5-5', bzDigest: 'claude-haiku-5-5', bzModels: [], style: 'short', custom: '', v: PREFS_V };
+const prefs = { provider: 'claude', answer: ANSWER_MODEL, digest: DIGEST_MODEL, oaAnswer: OA_ANSWER_MODEL, oaDigest: OA_DIGEST_MODEL, bzAnswer: 'claude-sonnet-5-5', bzDigest: 'claude-sonnet-5-5', bzModels: [], style: 'short', custom: '', v: PREFS_V };
 const savePrefs = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 const provider = () => PROVIDERS.find((p) => p.id === prefs.provider) || PROVIDERS[0];
 const modelOf = (kind) => (TYPED[prefs.provider] ? prefs[TYPED[prefs.provider][kind]] : prefs[kind]);
@@ -234,7 +228,7 @@ function build() {
         <textarea class="txt" id="aiStyleCustom" rows="3" placeholder="예: 영어 용어는 괄호로 같이 적고, 끝에 한 줄 요약" aria-label="답변 형식 직접 쓰기" hidden></textarea>
       </section>
       <section class="aiCard">
-        <h4>슬라이드 읽기 <span class="aiHelp" tabindex="0" role="button" aria-label="사용량을 줄이는 방법">?</span></h4>
+        <h4>슬라이드 읽기 <span class="aiHelp" tabindex="0" role="button" aria-label="API 는 이렇게 써요">?</span></h4>
         <div class="aiBtns"><button class="tb" id="aiReadRest">남은 쪽 모두 읽기</button><button class="tb" id="aiReread">이 쪽 다시 읽기</button></div>
         <div id="aiUsage"></div>
       </section>
@@ -255,7 +249,7 @@ function build() {
       <section id="aiScope" hidden>
         <h3>답변은 어떻게 할까요?</h3>
         <div class="aiChips" id="aiScopeStyle" role="group" aria-label="답변 형식"></div>
-        <h3>슬라이드를 어디까지 읽어 둘까요? <span class="aiHelp" tabindex="0" role="button" aria-label="사용량을 줄이는 방법">?</span></h3>
+        <h3>슬라이드를 어디까지 읽어 둘까요? <span class="aiHelp" tabindex="0" role="button" aria-label="API 는 이렇게 써요">?</span></h3>
         <button class="aiPick" id="aiScopeAll"><b></b><span>한 번 읽어 두면 어느 쪽에서든 바로 답해요. 쪽 수만큼 API 사용료가 들어요.</span></button>
         <button class="aiPick" id="aiScopeOne"><b></b><span>지금 보는 쪽만 읽어요. 다른 쪽은 질문할 때 읽어요.</span></button>
       </section>
@@ -323,7 +317,7 @@ function build() {
   for (const q of panel.querySelectorAll('.aiHelp')) { // 올리거나 초점이 가면 뜨는 안내
     const card = h('span', 'aiHelpCard');
     card.setAttribute('role', 'tooltip');
-    card.append(h('b', null, '사용량을 줄이는 방법'));
+    card.append(h('b', null, SAVE_HELP_TITLE));
     const ul = h('ul');
     for (const t of SAVE_HELP()) ul.append(h('li', null, t));
     card.append(ul);
@@ -1203,6 +1197,10 @@ export function initAI(context) {
   try {
     const old = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
     if (!old.v && old.style === 'default') old.style = 'short';
+    if ((old.v || 0) < 2) { // 읽는 모델 기본이 Haiku 에서 Sonnet 으로 바뀜
+      if (old.digest === 'claude-haiku-5-5') old.digest = DIGEST_MODEL;
+      if (old.bzDigest === 'claude-haiku-5-5') old.bzDigest = DIGEST_MODEL;
+    }
     Object.assign(prefs, old, { v: PREFS_V });
   } catch { /* 처음 */ }
   if (!MODELS.some((m) => m.id === prefs.answer)) prefs.answer = ANSWER_MODEL;
