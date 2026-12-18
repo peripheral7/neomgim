@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>넘김 방식과 할 일</title>
+<meta name="claude:search" content="PDF 뷰어 넘김이 슬라이드의 글을 읽는 순서를 정하는 방식, AI 답변 지침, 슬라이드를 읽어 두는 방식을 그림과 표로 정리한 쪽입니다. 각 방식의 한계와 다음에 고칠 것, 남은 할 일 목록이 함께 있습니다. 밝은 바탕과 어두운 바탕을 모두 지원하는 한 단짜리 문서입니다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.css">
+<style>
+/* 한 단 문서: 왼쪽에 절 번호, 본문 폭 68자. 그림은 본문보다 조금 넓게 */
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --ink: #16181d; --ink-2: #5a6170; --line: #dfe3ea;
+  --accent: #0a66d6; --accent-soft: #e6f0fd;
+  --ok: #18794e; --ok-soft: #e3f4ea; --wait: #a15c00; --wait-soft: #fdf0d9; --todo: #5a6170; --todo-soft: #eceef2;
+  --font: "Pretendard Variable", Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111318; --card: #191c23; --ink: #eceef2; --ink-2: #9aa2b1; --line: #2b303a;
+    --accent: #6cb0ff; --accent-soft: #17283f;
+    --ok: #5fd39a; --ok-soft: #14301f; --wait: #f0b35a; --wait-soft: #33260f; --todo: #9aa2b1; --todo-soft: #23272f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111318; --card: #191c23; --ink: #eceef2; --ink-2: #9aa2b1; --line: #2b303a;
+  --accent: #6cb0ff; --accent-soft: #17283f;
+  --ok: #5fd39a; --ok-soft: #14301f; --wait: #f0b35a; --wait-soft: #33260f; --todo: #9aa2b1; --todo-soft: #23272f;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 var(--font); word-break: keep-all; overflow-wrap: anywhere; }
+main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; display: flex; flex-direction: column; gap: 28px; }
+header h1 { margin: 0 0 6px; font-size: 30px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; }
+header p { margin: 0; color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; }
+nav a { padding: 6px 13px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: 14px; }
+nav a:hover, nav a:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 26px 26px 28px; display: flex; flex-direction: column; gap: 16px; }
+h2 { margin: 0; font-size: 22px; line-height: 1.3; letter-spacing: -0.015em; font-weight: 700; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; }
+h2 .no { color: var(--accent); font-variant-numeric: tabular-nums; }
+h3 { margin: 8px 0 0; font-size: 16px; font-weight: 700; }
+p, ul, ol { margin: 0; max-width: 68ch; }
+ul, ol { padding-left: 20px; display: flex; flex-direction: column; gap: 5px; }
+code { font: 13.5px/1.4 Consolas, "SF Mono", monospace; padding: 1px 5px; border-radius: 5px; background: var(--todo-soft); }
+.lead { font-size: 17px; }
+figure { margin: 4px 0; display: flex; flex-direction: column; gap: 8px; }
+figure svg { max-width: 100%; height: auto; color: var(--ink); }
+figcaption { color: var(--ink-2); font-size: 13.5px; max-width: 68ch; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.55; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.wait { background: var(--wait-soft); color: var(--wait); }
+.chip.todo { background: var(--todo-soft); color: var(--todo); }
+.pick { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; }
+.pick b { color: var(--accent); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.box { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.box h4 { margin: 0; font-size: 14.5px; font-weight: 700; }
+.box ul { font-size: 14.5px; }
+@media (max-width: 520px) { section { padding: 20px 16px 22px; } header h1 { font-size: 25px; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>넘김 방식과 할 일</h1>
+  <p>0.7.1 기준 · 2026-12-18</p>
+</header>
+
+<nav aria-label="절">
+  <a href="#order">1 읽는 순서</a>
+  <a href="#answer">2 AI 답변</a>
+  <a href="#reading">3 읽기 방식</a>
+  <a href="#todo">4 할 일</a>
+</nav>
+
+<section id="order">
+  <h2><span class="no">1</span>읽는 순서를 정하는 원리</h2>
+  <p class="lead">슬라이드는 위에서 아래로만 읽지 않습니다. 넘김은 글 조각이 놓인 자리만 보고 구조를 먼저 가린 뒤 순서를 정합니다.</p>
+
+  <figure>
+    <svg viewBox="0 0 820 400" role="img" aria-label="슬라이드 한 장에서 제목, 왼쪽 단의 두 묶음, 오른쪽 단의 두 묶음, 꼬리말이 1번부터 6번까지 순서로 읽히는 모습. 빈 띠 세 곳에서 영역을 자른다.">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#0a66d6"/></marker>
+      </defs>
+      <rect x="20" y="20" width="520" height="330" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.35"/>
+      <!-- 제목 -->
+      <rect x="44" y="42" width="330" height="34" rx="4" fill="currentColor" fill-opacity="0.16"/>
+      <!-- 왼쪽 단 -->
+      <g fill="currentColor" fill-opacity="0.11">
+        <rect x="44" y="112" width="210" height="14" rx="3"/><rect x="44" y="134" width="190" height="14" rx="3"/><rect x="44" y="156" width="204" height="14" rx="3"/>
+        <rect x="44" y="210" width="200" height="14" rx="3"/><rect x="44" y="232" width="150" height="14" rx="3"/>
+        <!-- 오른쪽 단 -->
+        <rect x="306" y="112" width="200" height="14" rx="3"/><rect x="306" y="134" width="170" height="14" rx="3"/>
+        <rect x="306" y="196" width="200" height="70" rx="4"/>
+        <rect x="306" y="274" width="150" height="12" rx="3"/>
+        <!-- 꼬리말 -->
+        <rect x="44" y="324" width="120" height="9" rx="3"/>
+      </g>
+      <!-- 묶음 테두리 -->
+      <g fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="3 3">
+        <rect x="38" y="106" width="222" height="70" rx="5"/><rect x="38" y="204" width="212" height="48" rx="5"/>
+        <rect x="300" y="106" width="212" height="48" rx="5"/><rect x="300" y="190" width="212" height="102" rx="5"/>
+      </g>
+      <!-- 자르는 띠 -->
+      <g stroke="#0a66d6" stroke-width="2" stroke-dasharray="7 5">
+        <line x1="26" y1="92" x2="534" y2="92"/><line x1="280" y1="98" x2="280" y2="302"/><line x1="26" y1="310" x2="534" y2="310"/>
+      </g>
+      <g font-family="Pretendard Variable, Malgun Gothic, sans-serif" font-size="12" fill="#0a66d6" font-weight="600">
+        <text x="548" y="96">가로 빈 띠: 제목을 떼어 냄</text>
+        <text x="548" y="204">세로 빈 띠: 단을 나눔</text>
+        <text x="548" y="314">맨 아래 작은 글: 꼬리말</text>
+      </g>
+      <line x1="546" y1="200" x2="286" y2="200" stroke="#0a66d6" stroke-width="1.2" marker-end="url(#ah)"/>
+      <!-- 읽는 순서 번호 -->
+      <g font-family="Pretendard Variable, Malgun Gothic, sans-serif" font-size="13" font-weight="700" text-anchor="middle">
+        <g><circle cx="394" cy="59" r="12" fill="#0a66d6"/><text x="394" y="63.5" fill="#fff">1</text></g>
+        <g><circle cx="262" cy="106" r="12" fill="#0a66d6"/><text x="262" y="110.5" fill="#fff">2</text></g>
+        <g><circle cx="252" cy="204" r="12" fill="#0a66d6"/><text x="252" y="208.5" fill="#fff">3</text></g>
+        <g><circle cx="514" cy="106" r="12" fill="#0a66d6"/><text x="514" y="110.5" fill="#fff">4</text></g>
+        <g><circle cx="514" cy="190" r="12" fill="#0a66d6"/><text x="514" y="194.5" fill="#fff">5</text></g>
+        <g><circle cx="184" cy="328" r="12" fill="#0a66d6"/><text x="184" y="332.5" fill="#fff">6</text></g>
+      </g>
+      <text x="20" y="384" font-family="Pretendard Variable, Malgun Gothic, sans-serif" font-size="12" fill="currentColor" fill-opacity="0.7">점선 상자 = 묶음, 파란 점선 = 자르는 빈 띠, 숫자 = 읽는 순서</text>
+    </svg>
+    <figcaption>제목을 먼저 떼어 낸 뒤 왼쪽 단을 끝까지 읽고 오른쪽 단으로 갑니다. 꼬리말은 맨 끝입니다. 위에서 아래로만 읽으면 2 → 4 → 3 → 5 순서가 되어 두 단의 글이 섞입니다.</figcaption>
+  </figure>
+
+  <h3>지금 방식</h3>
+  <ol>
+    <li><b>조각을 줄로</b> 세로 높이가 비슷한 조각을 왼쪽부터 잇습니다. 글자 높이의 1.6배 넘게 벌어지면 다른 칸으로 끊습니다.</li>
+    <li><b>줄을 묶음으로</b> 바로 아래 붙어 있고, 글자 크기가 비슷하고, 왼쪽 끝이 맞거나 가로로 겹치는 줄을 모읍니다. 글자 크기가 1.35배 넘게 다르면 다른 묶음입니다.</li>
+    <li><b>묶음의 순서</b> 세로 빈 띠가 영역을 위에서 아래까지 가르면 왼쪽과 오른쪽으로 나눕니다. 없으면 가로 빈 띠로 나누되, 잘랐을 때 남은 쪽이 단으로 나뉘는 띠를 고릅니다.</li>
+    <li><b>꼬리말</b> 쪽 높이의 88% 아래에 있는 작은 글은 맨 끝으로 보냅니다.</li>
+  </ol>
+  <p>이 순서는 세 곳에 똑같이 쓰입니다. 끌어서 고르는 글, 복사한 글, AI 에게 보내는 글입니다. 코드는 <code>app/layout.js</code> 한 파일입니다.</p>
+
+  <h3>한계와 고칠 것</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>지금 못 하는 것</th><th>고칠 방법</th><th>상태</th></tr></thead>
+    <tbody>
+      <tr><td>표의 행과 열을 모릅니다. 칸이 좁게 붙은 표는 한 줄로 이어 읽습니다.</td><td>세로 · 가로 선과 칸 정렬을 찾아 표를 따로 가립니다.</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>화살표로 이어진 흐름도의 순서를 모릅니다.</td><td>자리만으로는 알 수 없어, AI 가 그림을 읽을 때 「배치」에 관계를 적게 합니다. 지금 이렇게 합니다.</td><td><span class="chip ok">적용</span></td></tr>
+      <tr><td>PDF 에 든 구조 정보(제목 · 목록 · 읽는 순서 표시)를 쓰지 않습니다.</td><td>파워포인트에서 내보낸 PDF 는 이 정보가 있는 경우가 많습니다. 있으면 먼저 쓰고, 없을 때만 자리로 가립니다.</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>기울어진 글 · 세로쓰기는 줄로 묶지 못합니다.</td><td>조각의 방향을 보고 방향별로 따로 묶습니다.</td><td><span class="chip todo">할 일</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="answer">
+  <h2><span class="no">2</span>AI 답변의 지침과 적용 방식</h2>
+  <p class="lead">질문할 때마다 같은 지침을 맨 앞에 붙여 보냅니다. 지침은 코드 안에 글로 적혀 있습니다.</p>
+
+  <figure>
+    <svg viewBox="0 0 820 250" role="img" aria-label="질문 한 번에 보내는 것: 지침, 답변 형식, 문서 기록, 최근 대화, 질문이 모델로 가고, 모델은 답을 하거나 두 도구 중 하나를 부른다.">
+      <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="currentColor"/></marker></defs>
+      <g font-family="Pretendard Variable, Malgun Gothic, sans-serif" font-size="13" fill="currentColor">
+        <g fill="none" stroke="currentColor" stroke-opacity="0.5">
+          <rect x="20" y="20" width="250" height="34" rx="6"/><rect x="20" y="62" width="250" height="34" rx="6"/><rect x="20" y="104" width="250" height="34" rx="6"/><rect x="20" y="146" width="250" height="34" rx="6"/><rect x="20" y="188" width="250" height="34" rx="6"/>
+          <rect x="560" y="20" width="240" height="44" rx="6"/><rect x="560" y="96" width="240" height="44" rx="6"/><rect x="560" y="172" width="240" height="44" rx="6"/>
+        </g>
+        <rect x="350" y="92" width="130" height="58" rx="10" fill="#0a66d6"/>
+        <text x="415" y="126" text-anchor="middle" fill="#fff" font-weight="700" font-size="14">모델</text>
+        <text x="34" y="42">지침(늘 같음)</text><text x="34" y="84">답변 형식(고른 칩 한 줄)</text><text x="34" y="126">문서 기록(읽은 쪽 전부)</text><text x="34" y="168">최근 대화 12번</text><text x="34" y="210">질문 · 지금 쪽 · 선택한 글</text>
+        <text x="574" y="47">답 글</text><text x="574" y="123">도구: 그 쪽 그림 다시 보기</text><text x="574" y="199">도구: 슬라이드에 표시 그리기</text>
+        <g stroke="currentColor" stroke-opacity="0.7" fill="none">
+          <path d="M270 37 C310 37 320 100 348 108" marker-end="url(#ah2)"/><path d="M270 79 C305 79 320 110 348 114" marker-end="url(#ah2)"/><path d="M270 121 H348" marker-end="url(#ah2)"/><path d="M270 163 C305 163 320 132 348 128" marker-end="url(#ah2)"/><path d="M270 205 C310 205 320 142 348 134" marker-end="url(#ah2)"/>
+          <path d="M480 108 C520 100 525 42 558 42" marker-end="url(#ah2)"/><path d="M480 121 H558" marker-end="url(#ah2)"/><path d="M480 134 C520 142 525 194 558 194" marker-end="url(#ah2)"/>
+        </g>
+        <path d="M680 140 V156 H415 V152" fill="none" stroke="currentColor" stroke-opacity="0.7" stroke-dasharray="4 4" marker-end="url(#ah2)"/>
+        <text x="548" y="244" text-anchor="middle" font-size="12" fill-opacity="0.75">도구를 부르면 결과를 돌려주고 다시 묻습니다(네 번까지)</text>
+      </g>
+    </svg>
+    <figcaption>왼쪽 다섯 가지를 매번 함께 보냅니다. 슬라이드 그림은 여기에 없습니다. 모델이 그림을 다시 봐야 한다고 판단할 때만 그 쪽 그림을 보냅니다.</figcaption>
+  </figure>
+
+  <h3>지금 지침의 내용</h3>
+  <div class="two">
+    <div class="box"><h4>어떻게 설명하나</h4><ul>
+      <li>슬라이드를 순서대로 다시 읽어 주지 않고, 결국 무엇을 말하는지 먼저 한 문장으로 말합니다.</li>
+      <li>꼭 가져갈 것 한두 가지를 굵게 짚고, 나머지는 가볍다고 밝힙니다.</li>
+      <li>왜 그런지, 앞뒤 쪽과 어떻게 이어지는지 말합니다.</li>
+      <li>슬라이드에 없는 직관 · 예 · 헷갈리는 점을 보태되, 없는 내용이라고 밝힙니다.</li>
+      <li>질문이 구체적이면 그것에 바로 답합니다.</li>
+    </ul></div>
+    <div class="box"><h4>기록과 원본</h4><ul>
+      <li>먼저 읽어 둔 기록으로 답합니다.</li>
+      <li>기록이 부족하거나 끊겼거나 그림의 세부를 물으면, 되묻지 않고 바로 그 쪽 그림을 봅니다.</li>
+      <li>「이거」「여기」는 지금 보는 쪽입니다.</li>
+      <li>「선택한 글」이 있으면 질문은 그 부분에 대한 것입니다.</li>
+    </ul></div>
+    <div class="box"><h4>형식</h4><ul>
+      <li>근거가 된 쪽을 「12쪽」처럼 적습니다. 누르면 그 쪽으로 갑니다.</li>
+      <li>계산은 식, 넣는 숫자와 그 출처, 답 순서로 적습니다.</li>
+      <li>해요체로 답하고 수식은 일반 글자로 적습니다.</li>
+    </ul></div>
+    <div class="box"><h4>답변 형식 칩</h4><ul>
+      <li>짧게 핵심만(기본) · 자세히 풀어서 · 단계별 풀이 · 시험 대비 요점 · 직접 쓰기.</li>
+      <li>고른 칩의 한 줄이 지침 끝에 덧붙습니다.</li>
+      <li>고른 값은 다음 문서에도 이어집니다.</li>
+    </ul></div>
+  </div>
+
+  <h3>토큰 한도</h3>
+  <p>한도는 「모델이 한 번에 쓸 수 있는 글의 최대 길이」입니다. 값은 실제로 쓴 만큼만 냅니다. 한도를 높여도 짧은 답의 값은 그대로입니다.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>한도</th><th>지금 값</th><th>닿으면 생기는 일</th></tr></thead>
+    <tbody>
+      <tr><td>쪽을 읽어 적는 기록</td><td class="num">6,000 토큰</td><td>기록이 중간에 끊깁니다. 끊기면 그 쪽의 글 전체를 붙여 둡니다.</td></tr>
+      <tr><td>답 한 번</td><td class="num">4,000 토큰</td><td>답이 끊기고 「이어서」라고 물으라고 알립니다.</td></tr>
+      <tr><td>보내는 대화</td><td class="num">최근 12번</td><td>그보다 앞선 대화는 모델이 기억하지 못합니다. 화면에는 남습니다.</td></tr>
+      <tr><td>보내는 문서 기록</td><td class="num">한도 없음</td><td>읽은 쪽 전부를 매번 보냅니다.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>읽는 토큰 한도를 없애면</h3>
+  <div class="two">
+    <div class="box"><h4>좋은 점</h4><ul>
+      <li>글이 아주 많은 쪽도 기록이 끊기지 않습니다.</li>
+      <li>끊겼을 때 글 전체를 붙이는 예비 장치가 필요 없습니다.</li>
+      <li>짧은 쪽의 값은 달라지지 않습니다.</li>
+    </ul></div>
+    <div class="box"><h4>나쁜 점</h4><ul>
+      <li>모델이 같은 말을 되풀이하는 드문 오작동이 나면 멈출 곳이 없습니다. 그 쪽 하나에 몇 달러가 나갈 수 있습니다.</li>
+      <li>그런 쪽은 답이 올 때까지 몇 분을 기다립니다.</li>
+      <li>출력 한도는 필수 값이라 「없음」으로 둘 수 없고, 모델의 최대값(128,000)을 넣는 방식이 됩니다.</li>
+    </ul></div>
+  </div>
+  <p class="pick"><b>제안</b> 없애지 않고 16,000 으로 올립니다. 지금의 2.7배이고, 슬라이드 한 장을 적는 데는 남는 길이입니다. 오작동이 나도 그 쪽의 값이 Sonnet 기준 약 0.16달러에서 멈춥니다.</p>
+</section>
+
+<section id="reading">
+  <h2><span class="no">3</span>슬라이드를 읽어 두는 방식</h2>
+  <p class="lead">읽은 기록이 모든 답의 바탕입니다. 여기서 잘못 읽으면 뒤의 답이 모두 틀립니다. 그래서 값보다 정확함을 먼저 둡니다.</p>
+
+  <h3>지금 방식</h3>
+  <ul>
+    <li><b>모델</b> Sonnet 5.5 가 기본입니다(0.7.1 부터). Haiku 5.5 로 바꿀 수 있습니다.</li>
+    <li><b>보내는 것</b> 쪽마다 그림 한 장과 그 쪽에서 뽑은 글을 함께 보냅니다. 글자와 숫자는 뽑은 글을 믿고, 위치와 그림 내용은 그림에서 읽게 합니다.</li>
+    <li><b>단위</b> 쪽마다 따로 읽습니다. 모델은 그 쪽만 보고 적습니다. 앞뒤 쪽이나 문서 전체의 흐름은 모릅니다.</li>
+    <li><b>범위</b> 처음에 「전체 읽기」와 「이 쪽만 읽기」 중에 고릅니다.</li>
+  </ul>
+
+  <h3>자체 글자 인식이 있나</h3>
+  <p>있습니다. 넘김 안에 Tesseract 가 들어 있고, 인터넷 없이 한국어와 영어를 읽습니다. 스캔본처럼 글자가 없는 PDF 에서 씁니다. 글자 인식을 돌려 둔 쪽은 그 결과를 뽑은 글로 Sonnet 에 함께 보냅니다.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>보내는 조합</th><th>정확함</th><th>값</th><th>쓰는 곳</th></tr></thead>
+    <tbody>
+      <tr><td>그림 + 뽑은 글</td><td>글자는 뽑은 글로 정확하고, 그림 · 도표 · 배치도 읽습니다.</td><td>쪽당 그림 약 1,200 토큰이 더 듭니다.</td><td><span class="chip ok">지금 방식</span></td></tr>
+      <tr><td>뽑은 글만</td><td>그림 · 도표 · 색 · 화살표를 전혀 모릅니다. 글자 인식이 틀린 글자도 바로잡지 못합니다.</td><td>가장 쌉니다.</td><td>쓰지 않음</td></tr>
+      <tr><td>그림만</td><td>작은 글자와 숫자를 잘못 읽을 수 있습니다.</td><td>글 토큰만큼 조금 쌉니다.</td><td>뽑은 글이 없는 쪽</td></tr>
+    </tbody>
+  </table></div>
+  <p>자체 글자 인식의 약점은 한글 받침과 작은 숫자를 틀리는 것입니다. 그림을 같이 보내면 모델이 틀린 글자를 그림과 견줘 바로잡을 수 있습니다. 그래서 글자 인식 결과만 보내는 방식은 쓰지 않습니다.</p>
+
+  <h3>바꿀 방식: 전체를 먼저 파악하고 쪽을 읽기</h3>
+  <p>사용자 정함(2026-12-18): 한 쪽만 읽는 선택을 없앱니다. 전체를 읽되, 쪽을 따로따로 읽기 전에 문서 전체의 위계와 구조, 이 파일이 어떤 맥락의 자료인지부터 파악합니다.</p>
+
+  <figure>
+    <svg viewBox="0 0 820 300" role="img" aria-label="지금은 쪽마다 따로 읽어 기록을 만든다. 바꿀 방식은 먼저 모든 쪽의 글로 문서 지도를 만들고, 그 지도를 곁들여 쪽마다 읽는다.">
+      <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="currentColor"/></marker></defs>
+      <g font-family="Pretendard Variable, Malgun Gothic, sans-serif" font-size="13" fill="currentColor">
+        <text x="20" y="28" font-weight="700" font-size="14">지금</text>
+        <g fill="none" stroke="currentColor" stroke-opacity="0.5">
+          <rect x="20" y="42" width="150" height="34" rx="6"/><rect x="20" y="84" width="150" height="34" rx="6"/>
+          <rect x="330" y="42" width="170" height="34" rx="6"/><rect x="330" y="84" width="170" height="34" rx="6"/>
+          <rect x="640" y="62" width="160" height="38" rx="6"/>
+        </g>
+        <text x="34" y="64">1쪽 그림 + 글</text><text x="34" y="106">2쪽 그림 + 글 …</text>
+        <text x="344" y="64">1쪽만 보고 적음</text><text x="344" y="106">2쪽만 보고 적음</text>
+        <text x="654" y="86">쪽별 기록</text>
+        <g stroke="currentColor" stroke-opacity="0.7" fill="none">
+          <path d="M170 59 H328" marker-end="url(#ah3)"/><path d="M170 101 H328" marker-end="url(#ah3)"/>
+          <path d="M500 59 C570 59 570 76 638 76" marker-end="url(#ah3)"/><path d="M500 101 C570 101 570 88 638 88" marker-end="url(#ah3)"/>
+        </g>
+        <line x1="20" y1="140" x2="800" y2="140" stroke="currentColor" stroke-opacity="0.2"/>
+        <text x="20" y="168" font-weight="700" font-size="14" fill="#0a66d6">바꿀 방식</text>
+        <g fill="none" stroke="currentColor" stroke-opacity="0.5">
+          <rect x="20" y="182" width="150" height="34" rx="6"/>
+          <rect x="20" y="244" width="150" height="34" rx="6"/>
+          <rect x="330" y="244" width="170" height="34" rx="6"/>
+          <rect x="640" y="230" width="160" height="48" rx="6"/>
+        </g>
+        <rect x="330" y="182" width="170" height="34" rx="6" fill="#0a66d6"/>
+        <text x="34" y="204">모든 쪽의 글</text><text x="415" y="204" text-anchor="middle" fill="#fff" font-weight="700">문서 지도</text>
+        <text x="34" y="266">쪽마다 그림 + 글</text><text x="344" y="266">지도를 곁들여 적음</text>
+        <text x="654" y="250">쪽별 기록</text><text x="654" y="268">+ 문서 지도</text>
+        <g stroke="currentColor" stroke-opacity="0.7" fill="none">
+          <path d="M170 199 H328" marker-end="url(#ah3)"/><path d="M170 261 H328" marker-end="url(#ah3)"/>
+          <path d="M415 216 V242" marker-end="url(#ah3)"/>
+          <path d="M500 261 H638" marker-end="url(#ah3)"/><path d="M500 199 C580 199 580 240 638 240" marker-end="url(#ah3)"/>
+        </g>
+        <text x="182" y="192" font-size="12" fill-opacity="0.75">한 번에 보냄</text>
+      </g>
+    </svg>
+    <figcaption>문서 지도에는 과목과 주제, 장과 절의 위계, 쪽마다 맡은 역할(도입 · 정의 · 예제 · 정리), 되풀이되는 용어와 기호를 적습니다. 쪽을 읽을 때와 답할 때 모두 이 지도를 함께 보냅니다.</figcaption>
+  </figure>
+
+  <div class="two">
+    <div class="box"><h4>좋아지는 것</h4><ul>
+      <li>쪽을 읽을 때 「이 쪽이 앞 장의 예제」라는 것을 알고 적습니다.</li>
+      <li>약어와 기호를 문서 전체의 뜻으로 읽습니다.</li>
+      <li>답할 때 앞뒤 쪽을 잇는 설명이 쉬워집니다.</li>
+      <li>「이 쪽만 읽기」에서 다른 쪽을 물었을 때 모른다고 하던 일이 없어집니다.</li>
+    </ul></div>
+    <div class="box"><h4>드는 것</h4><ul>
+      <li>지도를 만드는 호출이 한 번 더 듭니다. 100쪽 문서에 약 0.1달러로 어림합니다.</li>
+      <li>지도를 쪽마다 곁들이면 입력이 늘어납니다. 되풀이 보내는 글은 캐시로 값을 줄일 수 있습니다.</li>
+      <li>긴 문서는 처음 읽는 데 시간이 더 걸립니다. 전체 읽기가 유일한 선택이 되므로, 읽는 중에도 읽은 쪽부터 질문할 수 있게 해야 합니다.</li>
+    </ul></div>
+  </div>
+  <p>100쪽을 Sonnet 으로 읽는 값은 지금 약 1.1달러로 어림합니다. 쪽당 입력 2,200 · 출력 700 토큰으로 잡은 값이라 실제와 다를 수 있습니다.</p>
+</section>
+
+<section id="todo">
+  <h2><span class="no">4</span>할 일</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>일</th><th>내용</th><th>누가</th><th>상태</th></tr></thead>
+    <tbody>
+      <tr><td>애플 개발자 계정</td><td>계정이 생기면 Developer ID 인증서로 맥용에 서명하고 공증을 받습니다. 그러면 터미널 명령 없이 열립니다. 서명은 맥에서 해야 합니다.</td><td>사용자</td><td><span class="chip wait">만드는 중</span></td></tr>
+      <tr><td>맥용 켜 보기</td><td>0.7.1 맥용을 실제 맥에서 엽니다. 화면, 글자 인식, 키 저장, 파일 더블클릭을 확인합니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>실제 API 로 묻기</td><td>Claude · 챗쿠 · OpenAI 모두 가짜 서버로만 시험했습니다. 실제 키로 읽기와 질문을 한 번씩 해 봅니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>전체를 먼저 파악하고 읽기</td><td>3절의 바꿀 방식입니다. 「이 쪽만 읽기」를 없애고 문서 지도를 만듭니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>읽는 토큰 한도</td><td>6,000 에서 16,000 으로 올릴지, 없앨지 정합니다. 2절에 장단이 있습니다.</td><td>사용자</td><td><span class="chip wait">정할 것</span></td></tr>
+      <tr><td>퀴즈 생성</td><td>요청이 중간에 끊겨 내용을 받지 못했습니다.</td><td>사용자</td><td><span class="chip wait">내용 확인</span></td></tr>
+      <tr><td>마우스로 글 고르기 확인</td><td>끌어서 고르는 동작은 시험 도구에서 재현되지 않았습니다. 실제로 끌어 보고 튀는 곳이 있는지 봅니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>표 가려 읽기</td><td>1절의 한계입니다. 표의 행과 열을 가려 읽는 순서에 넣습니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>PDF 구조 정보 쓰기</td><td>PDF 에 든 제목 · 목록 · 읽는 순서 표시가 있으면 먼저 씁니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>AI 표시를 인쇄에 넣기</td><td>저장한 PDF 에는 들어가지만 인쇄에는 아직 들어가지 않습니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>설치 파일 확인</td><td>다른 윈도우 PC 에서 <code>install.cmd</code> 로 설치해 본 적이 없습니다. 인쇄 창도 띄워 보지 못했습니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>아직 없는 기능</td><td>암호가 걸린 PDF 열기, PDF 합치기 · 나누기, 글자 인식한 글을 PDF 안에 넣어 저장하기.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+</main>
+</body>
+</html>
