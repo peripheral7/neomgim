@@ -78,13 +78,17 @@
 </header>
 
 <div class="pop" id="tiltPop" hidden>
-  <div class="row"><b>기울기</b><output id="tiltVal">0.0°</output></div>
+  <div class="row"><b>기울기</b><input id="tiltVal" class="num" inputmode="decimal" title="각도 입력 (Enter)" aria-label="기울기 각도"><span class="unit">°</span></div>
   <div class="row">
     <button class="ib" id="tiltDn" data-ico="minus" title="0.1° 왼쪽으로"></button>
     <input type="range" id="tiltRange" min="-15" max="15" step="0.1" value="0" aria-label="기울기">
     <button class="ib" id="tiltUp" data-ico="plus" title="0.1° 오른쪽으로"></button>
   </div>
   <label class="row chk"><input type="checkbox" id="tiltAll"> 모든 쪽에 적용</label>
+  <div class="row">
+    <button class="tb" id="tiltAuto" title="글줄에 맞춰 이 쪽을 바로 세우기">자동</button>
+    <button class="tb" id="tiltAutoAll" title="모든 쪽을 쪽마다 재서 바로 세우기">모든 쪽 자동</button>
+  </div>
   <div class="row">
     <button class="tb" id="tiltZero">0°로</button>
     <button class="tb" id="rotOne">이 쪽만 90° 돌리기</button>

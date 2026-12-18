@@ -152,6 +152,7 @@ body.empty .grp.doc { display: none; }
   border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.25); outline: none;
 }
 .pg input:focus, .num:focus { border-color: var(--accent); }
+.unit { color: var(--fg-2); margin-left: -4px; }
 .num { width: 58px; font-variant-numeric: tabular-nums; }
 #swatches { display: flex; gap: 6px; margin-left: 8px; }
 .sw { all: unset; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; outline: 2px solid transparent; outline-offset: 2px; transition: scale 100ms ease-out; }

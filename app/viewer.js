@@ -487,9 +487,27 @@ function endDraft() {
 ink.addEventListener('pointerup', endDraft);
 ink.addEventListener('pointercancel', endDraft);
 
+// 기울기 · 돌림 고침 앞의 값을 남긴다. 이어서 고치는 동안은 하나로 묶는다
+const VIEW_UNDO_GAP_MS = 900;
+function markView() {
+  const last = history[history.length - 1];
+  const now = Date.now();
+  if (last?.kind === 'view' && now - last.at < VIEW_UNDO_GAP_MS) { last.at = now; return; }
+  history.push({ kind: 'view', at: now, p: S.p, v: { rotAll: S.rotAll, rotPage: { ...S.rotPage }, tiltAll: S.tiltAll, tiltPage: { ...S.tiltPage } } });
+}
+
 function undo() {
   const h = history.pop();
   if (!h) return;
+  if (h.kind === 'view') {
+    Object.assign(S, h.v);
+    canvases.clear();
+    if (!$('tiltPop').hidden) syncTilt();
+    if (cur && h.p !== cur.p) show(h.p); else refit();
+    refreshThumbs();
+    saveSoon();
+    return;
+  }
   const arr = list(h.p);
   if (h.kind === 'add') { const i = arr.indexOf(h.a); if (i >= 0) arr.splice(i, 1); }
   else arr.splice(Math.min(h.i, arr.length), 0, h.a);
@@ -773,11 +791,13 @@ function closePops() {
 function syncTilt() {
   const v = tiltOf(S.p);
   $('tiltRange').value = v;
-  $('tiltVal').textContent = (v > 0 ? '+' : '') + v.toFixed(1) + '°';
+  if (document.activeElement !== $('tiltVal')) $('tiltVal').value = v.toFixed(1);
   $('tiltAll').checked = !(S.p in S.tiltPage);
 }
 function setTilt(v) {
   v = r1(clamp(v, -TILT_MAX, TILT_MAX));
+  if (v === tiltOf(S.p)) { syncTilt(); return; }
+  markView();
   if ($('tiltAll').checked) { S.tiltAll = v; delete S.tiltPage[S.p]; }
   else S.tiltPage[S.p] = v;
   syncTilt();
@@ -789,14 +809,122 @@ $('tiltRange').addEventListener('input', (e) => setTilt(+e.target.value));
 $('tiltDn').addEventListener('click', () => setTilt(tiltOf(S.p) - 0.1));
 $('tiltUp').addEventListener('click', () => setTilt(tiltOf(S.p) + 0.1));
 $('tiltZero').addEventListener('click', () => setTilt(0));
+$('tiltVal').addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') { const n = parseFloat(e.target.value); if (Number.isFinite(n)) setTilt(n); e.target.value = tiltOf(S.p).toFixed(1); e.target.blur(); }
+  if (e.key === 'Escape') e.target.blur();
+});
+$('tiltVal').addEventListener('focus', (e) => e.target.select());
+$('tiltVal').addEventListener('blur', (e) => { const n = parseFloat(e.target.value); if (Number.isFinite(n)) setTilt(n); syncTilt(); });
+$('tiltAuto').addEventListener('click', () => autoTilt(false));
+$('tiltAutoAll').addEventListener('click', () => autoTilt(true));
 $('tiltAll').addEventListener('change', (e) => {
+  markView();
   const v = tiltOf(S.p);
   if (e.target.checked) { S.tiltAll = v; S.tiltPage = {}; }
   else S.tiltPage[S.p] = v;
   refit();
   saveSoon();
 });
+// ── 기울기 자동 보정: 글줄이 가장 또렷하게 가로로 모이는 각도를 찾는다 ──
+const SKEW_EDGE = 900; // 재는 그림 긴 변(px)
+const SKEW_POINTS = 30000;
+const SKEW_COARSE = 0.5, SKEW_FINE = 0.1;
+const SKEW_MIN_GAIN = 1.06; // 가장 좋은 각도가 평균보다 이만큼은 또렷해야 믿음
+const SKEW_DARK = 150;
+
+function detectSkew(src) {
+  const k = SKEW_EDGE / Math.max(src.width, src.height);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(src.width * k));
+  c.height = Math.max(1, Math.round(src.height * k));
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(src, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  const W = c.width, H = c.height, n = W * H;
+  let dark = 0;
+  for (let i = 0; i < n; i++) if (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11 < SKEW_DARK) dark++;
+  const wantDark = dark < n / 2; // 어두운 바탕이면 밝은 글자를 센다
+  const ink = wantDark ? dark : n - dark;
+  if (ink < 200) return null;
+  const step = Math.max(1, Math.floor(ink / SKEW_POINTS));
+  const xs = [], ys = [];
+  let seen = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    const isDark = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < SKEW_DARK;
+    if (isDark === wantDark && seen++ % step === 0) { xs.push(x - W / 2); ys.push(y - H / 2); }
+  }
+  const size = Math.ceil(Math.hypot(W, H)) + 2, half = size / 2;
+  const bins = new Float64Array(size);
+  const score = (deg) => {
+    const r = (deg * Math.PI) / 180, sn = Math.sin(r), cs = Math.cos(r);
+    bins.fill(0);
+    for (let i = 0; i < xs.length; i++) bins[Math.round(xs[i] * sn + ys[i] * cs + half)]++;
+    let s = 0;
+    for (let i = 0; i < size; i++) s += bins[i] * bins[i];
+    return s;
+  };
+  let best = 0, bestS = -1, sum = 0, cnt = 0;
+  for (let a = -TILT_MAX; a <= TILT_MAX + 1e-9; a += SKEW_COARSE) { const s = score(a); sum += s; cnt++; if (s > bestS) { bestS = s; best = a; } }
+  if (bestS < (sum / cnt) * SKEW_MIN_GAIN) return null;
+  const from = best - SKEW_COARSE;
+  for (let a = from; a <= from + SKEW_COARSE * 2 + 1e-9; a += SKEW_FINE) { const s = score(a); if (s > bestS) { bestS = s; best = a; } }
+  return r1(clamp(best, -TILT_MAX, TILT_MAX));
+}
+
+// 기울기 없이(90° 돌림만 넣어) 그린 쪽에서 잰다
+async function skewOf(p) {
+  const page = await getPage(p);
+  const rot = (page.rotate + rotOf(p)) % 360;
+  const base = page.getViewport({ scale: 1, rotation: rot });
+  const view = page.getViewport({ scale: SKEW_EDGE / Math.max(base.width, base.height), rotation: rot });
+  const c = document.createElement('canvas');
+  c.width = Math.round(view.width);
+  c.height = Math.round(view.height);
+  await page.render({ canvasContext: c.getContext('2d', { alpha: false }), canvas: c, viewport: view }).promise;
+  return detectSkew(c);
+}
+
+let tilting = false;
+async function autoTilt(all) {
+  if (!S.pdf || tilting) return;
+  tilting = true;
+  try {
+    if (!all) {
+      const a = await skewOf(S.p);
+      if (a == null) { toast('기울기를 찾지 못했어요. 글줄이 적은 쪽이에요'); return; }
+      if (a === tiltOf(S.p)) { toast('이미 바로 서 있어요'); return; }
+      setTilt(a);
+      toast(`${a > 0 ? '+' : ''}${a.toFixed(1)}° 로 맞췄어요. Ctrl+Z 로 되돌려요`);
+      return;
+    }
+    markView();
+    const path = S.path;
+    let fixed = 0;
+    const next = {};
+    for (let p = 1; p <= S.n; p++) {
+      if (S.path !== path) return;
+      toast(`기울기를 재는 중이에요 ${p} / ${S.n}`, 0);
+      const a = await skewOf(p);
+      if (a != null) { next[p] = a; if (a !== 0) fixed++; }
+    }
+    S.tiltAll = 0;
+    S.tiltPage = next;
+    syncTilt();
+    refit();
+    saveSoon();
+    toast(`${fixed}쪽의 기울기를 맞췄어요. Ctrl+Z 로 되돌려요`);
+  } catch (e) {
+    console.error(e);
+    toast('기울기를 재지 못했어요');
+  } finally {
+    tilting = false;
+  }
+}
+
 function rotate(d, onlyThis) {
+  markView();
   if (onlyThis) S.rotPage[S.p] = ((S.rotPage[S.p] || 0) + d + 360) % 360;
   else S.rotAll = (S.rotAll + d + 360) % 360;
   canvases.clear();
@@ -1330,4 +1458,4 @@ if (EMBED) {
   const first = new URLSearchParams(location.search).get('file');
   if (first) openPath(first);
 } else host.initialFile().then((p) => p && openPath(p));
-window.__nk = { S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow, ai, printPages, parseRange }; // 확인용
+window.__nk = { S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow, ai, printPages, parseRange, detectSkew, composePage, autoTilt, undo }; // 확인용
