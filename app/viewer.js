@@ -2,6 +2,7 @@
 import * as pdfjs from '../node_modules/pdfjs-dist/build/pdf.min.mjs';
 
 import { initAI, AI_W } from './ai.js';
+import { readingOrder } from './layout.js';
 import Tesseract from '../node_modules/tesseract.js/dist/tesseract.esm.min.js';
 
 const NM = new URL('../node_modules/', import.meta.url).href;
@@ -280,6 +281,83 @@ function setZoom(z) {
 // ── 글자 겹 · 찾기 ──
 const find = { q: '', hits: [], i: -1, texts: new Map(), native: new Map(), tok: 0 };
 
+// 글자 겹의 조각을 읽는 순서(layout.js)대로 다시 넣는다. 끌어서 고를 때 · 복사할 때 이 순서를 따른다
+// 줄 끝에는 줄바꿈, 같은 줄의 떨어진 조각 사이에는 빈칸을 넣어 복사한 글이 붙지 않게 한다
+function orderLayer(layer, runs, g) {
+  const frag = document.createDocumentFragment();
+  readingOrder(runs, g.h).forEach((block, bi) => {
+    if (bi) frag.append(document.createElement('br'));
+    for (const line of block) {
+      line.forEach((r, i) => {
+        if (i) {
+          const prev = line[i - 1], sp = document.createElement('span');
+          sp.textContent = ' ';
+          sp.className = 'sp';
+          sp.style.left = ((prev.x + prev.w) / g.w) * 100 + '%';
+          sp.style.top = (prev.y / g.h) * 100 + '%';
+          sp.style.fontSize = `calc(var(--s) * ${r1(prev.h * 0.8)}px)`;
+          frag.append(sp);
+        }
+        frag.append(r.el);
+      });
+      frag.append(document.createElement('br'));
+    }
+  });
+  const end = document.createElement('div');
+  end.className = 'endOfContent';
+  layer.replaceChildren(frag, end);
+}
+
+// 끌어서 고르는 동안: 빈 곳에 닿아도 선택이 쪽 끝까지 튀지 않게 받침(endOfContent)을 지금 고르는 글 바로 뒤로 옮긴다
+const SEL_LAYERS = [textEl, ocrEl];
+let selPrev = null;
+function selReset(layer) {
+  const end = layer.querySelector('.endOfContent');
+  if (end) { layer.append(end); end.style.width = ''; end.style.height = ''; }
+  layer.classList.remove('selecting');
+}
+document.addEventListener('pointerup', () => SEL_LAYERS.forEach(selReset));
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) { SEL_LAYERS.forEach(selReset); selPrev = null; return; }
+  const range = sel.getRangeAt(0);
+  for (const l of SEL_LAYERS) { if (range.intersectsNode(l)) l.classList.add('selecting'); else selReset(l); }
+  try {
+    const fromStart = selPrev && (range.compareBoundaryPoints(Range.END_TO_END, selPrev) === 0 || range.compareBoundaryPoints(Range.START_TO_END, selPrev) === 0);
+    let anchor = fromStart ? range.startContainer : range.endContainer;
+    if (anchor.nodeType === Node.TEXT_NODE) anchor = anchor.parentNode;
+    const layer = anchor.closest?.('#text, #ocr');
+    const end = layer?.querySelector('.endOfContent');
+    if (end && anchor !== layer && anchor.parentNode === layer) {
+      end.style.width = layer.style.width;
+      end.style.height = layer.style.height;
+      layer.insertBefore(end, fromStart ? anchor : anchor.nextSibling);
+    }
+  } catch { /* 선택이 겹 밖으로 나감 */ }
+  selPrev = range.cloneRange();
+});
+
+// 쪽의 글 조각과 자리(쪽 좌표). PDF 글자가 없으면 글자 인식 결과
+async function pageRuns(p) {
+  const page = await getPage(p);
+  const vp = page.getViewport({ scale: 1 });
+  const tc = await page.getTextContent();
+  const runs = [];
+  for (const it of tc.items) {
+    if (!it.str?.trim()) continue;
+    const t = pdfjs.Util.transform(vp.transform, it.transform);
+    const size = Math.hypot(t[2], t[3]) || 10;
+    runs.push({ x: t[4], y: t[5] - size, w: it.width || size * it.str.length * 0.5, h: size, str: it.str });
+  }
+  if (!runs.length) for (const l of ocr.data[p]?.lines || []) runs.push({ x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h, str: l.t });
+  return { runs, w: vp.width, h: vp.height };
+}
+// 읽는 순서대로 묶음(빈 줄로 나눔) · 줄의 글
+async function pageText(p) {
+  const { runs, h } = await pageRuns(p);
+  return readingOrder(runs, h).map((b) => b.map((line) => line.map((r) => r.str).join(' ').replace(/\s+/g, ' ').trim()).join('\n')).join('\n\n');
+}
+
 async function drawText() {
   textTask?.cancel();
   textEl.replaceChildren();
@@ -295,6 +373,10 @@ async function drawText() {
     return;
   }
   if (cur !== mine) return;
+  orderLayer(textEl, tl.textDivs.map((d) => {
+    const sx = parseFloat(d.style.getPropertyValue('--scale-x')) || 1;
+    return { x: d.offsetLeft / mine.s, y: d.offsetTop / mine.s, w: (d.offsetWidth * sx) / mine.s, h: d.offsetHeight / mine.s, el: d };
+  }), mine.g);
   markHits([...tl.textDivs, ...ocrDivs]);
 }
 
@@ -1179,7 +1261,7 @@ const measure = document.createElement('canvas').getContext('2d');
 function drawOcr(c) {
   const lines = ocr.data[c.p]?.lines;
   if (!lines) return [];
-  return lines.map((l) => {
+  const els = lines.map((l) => {
     const el = document.createElement('span');
     el.textContent = l.t;
     const fs = l.h * OCR_FONT;
@@ -1189,9 +1271,10 @@ function drawOcr(c) {
     el.style.top = (l.y / c.g.h) * 100 + '%';
     el.style.fontSize = `calc(var(--s) * ${r1(fs)}px)`;
     el.style.transform = `translate(-50%, -50%) rotate(${-l.a}deg) scaleX(${(l.w / mw).toFixed(3)})`;
-    ocrEl.append(el, document.createElement('br'));
     return el;
   });
+  orderLayer(ocrEl, lines.map((l, i) => ({ x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h, el: els[i] })), c.g);
+  return els;
 }
 
 async function ocrWorker() {
@@ -1238,7 +1321,6 @@ async function runOcr(all) {
   ocr.stop = false;
   const path = S.path;
   $('ocrAll').textContent = '멈추기';
-  $('ocrOne').disabled = true;
   let done = 0, found = 0;
   try {
     const todo = all ? Array.from({ length: S.n }, (_, i) => i + 1) : [S.p];
@@ -1262,23 +1344,17 @@ async function runOcr(all) {
   } finally {
     ocr.busy = false;
     $('ocrAll').textContent = '모든 쪽 읽기';
-    $('ocrOne').disabled = false;
   }
 }
 
 async function copyPageText() {
   if (!cur) return;
-  const tc = await cur.page.getTextContent();
-  let t = '';
-  for (const it of tc.items) t += it.str + (it.hasEOL ? '\n' : '');
-  const lines = (ocr.data[cur.p]?.lines || []).map((l) => l.t).join('\n');
-  t = [t.trim(), lines].filter(Boolean).join('\n');
+  const t = await pageText(cur.p);
   if (!t) { toast('복사할 글자가 없어요. 먼저 이 쪽을 읽어 주세요'); return; }
-  await navigator.clipboard.writeText(t);
+  try { await navigator.clipboard.writeText(t); } catch { toast('복사하지 못했어요. 넘김 창을 한 번 누른 뒤 다시 해 주세요'); return; }
   toast('이 쪽 글자를 복사했어요');
 }
 $('bOcr').addEventListener('click', () => openPop('ocrPop', $('bOcr')));
-$('ocrOne').addEventListener('click', () => runOcr(false));
 $('ocrAll').addEventListener('click', () => runOcr(true));
 $('ocrCopy').addEventListener('click', copyPageText);
 
@@ -1479,7 +1555,7 @@ $('black').addEventListener('click', () => { $('black').hidden = true; });
 window.addEventListener('resize', () => { chrome(); refit(); });
 
 // ── 시작 ──
-const ai = initAI({ S, host, pdfjs, getPage, composePage, show, toast, rotOf, view: () => cur, ocrLines: (p) => ocr.data[p]?.lines, relayout: () => { chrome(); refit(); } });
+const ai = initAI({ S, host, pdfjs, getPage, composePage, show, toast, rotOf, view: () => cur, pageRuns, readingOrder, ocrLines: (p) => ocr.data[p]?.lines, relayout: () => { chrome(); refit(); } });
 loadPrefs();
 applyPrefs();
 loadRecent();

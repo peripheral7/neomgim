@@ -85,7 +85,7 @@ const DIGEST_SYSTEM = `당신은 강의 슬라이드 한 쪽을 글 기록으로
 
 규칙:
 - @(x,y,w,h) 는 슬라이드 왼쪽 위를 (0,0), 오른쪽 아래를 (100,100)으로 한 백분율 정수입니다. x,y 는 영역의 왼쪽 위입니다.
-- 「추출한 글」이 주어지면 글자와 숫자는 그것을 믿고, 위치와 그림 내용은 그림을 보고 적습니다.
+- 「추출한 글」이 주어지면 글자와 숫자는 그것을 믿고, 위치와 그림 내용은 그림을 보고 적습니다. 추출한 글은 읽는 순서대로이고 빈 줄이 묶음(문단 · 단 · 칸)의 경계입니다. 묶음이 서로 어떤 관계인지(나란한 비교, 원인과 결과, 그림과 그 설명)는 그림을 보고 「배치」에 적습니다.
 - 슬라이드에 없는 내용을 지어내지 않습니다. 읽히지 않는 글자는 [안 읽힘]으로 적습니다.
 - 슬라이드의 언어 그대로 옮기고, 설명 문장은 한국어로 씁니다.`;
 
@@ -652,29 +652,13 @@ async function pageImage(p) {
 
 // PDF 에 들어 있는 글자를 줄로 묶어 위치(%)와 함께
 async function pageLines(p) {
-  const page = await ctx.getPage(p);
-  const vp = page.getViewport({ scale: 1 });
-  const tc = await page.getTextContent();
-  const items = [];
-  for (const it of tc.items) {
-    if (!it.str?.trim()) continue;
-    const t = ctx.pdfjs.Util.transform(vp.transform, it.transform);
-    const size = Math.hypot(t[2], t[3]) || 10;
-    items.push({ x: t[4], y: t[5] - size, size, str: it.str });
-  }
-  items.sort((a, b) => a.y - b.y || a.x - b.x);
-  const lines = [];
-  for (const it of items) {
-    const last = lines[lines.length - 1];
-    if (last && Math.abs(last.y - it.y) < it.size * LINE_GAP) last.parts.push(it);
-    else lines.push({ y: it.y, x: it.x, parts: [it] });
-  }
+  const { runs, w, h: ph } = await ctx.pageRuns(p);
   const located = ctx.rotOf(p) === 0; // 돌린 쪽은 그림과 좌표가 달라 위치를 빼고 글만
-  return lines.map((l) => {
-    l.parts.sort((a, b) => a.x - b.x);
-    const text = l.parts.map((q) => q.str).join(' ').replace(/\s+/g, ' ').trim();
-    return located ? `@(${Math.round((l.parts[0].x / vp.width) * 100)},${Math.round((l.y / vp.height) * 100)}) ${text}` : text;
-  }).join('\n');
+  // 읽는 순서(제목 → 단마다 → 각주)로, 묶음 사이는 빈 줄
+  return ctx.readingOrder(runs, ph).map((block) => block.map((line) => {
+    const text = line.map((r) => r.str).join(' ').replace(/\s+/g, ' ').trim();
+    return located ? `@(${Math.round((line[0].x / w) * 100)},${Math.round((line[0].y / ph) * 100)}) ${text}` : text;
+  }).join('\n')).join('\n\n');
 }
 
 // ── 슬라이드 위 표시 ──
