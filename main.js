@@ -480,6 +480,10 @@ if (!app.requestSingleInstanceLock()) {
       } else if (action === 'clear') await fsp.rm(aiKeyFile(provider), { force: true });
       return { has: !!(await aiKeyRead(provider)) };
     });
+    // 안내 글의 주소를 기본 브라우저로. https 만
+    ipcMain.handle('open-url', (_e, url) => {
+      try { const u = new URL(String(url)); if (u.protocol !== 'https:') return false; shell.openExternal(u.href); return true; } catch { return false; }
+    });
     ipcMain.handle('ai-check', (_e, provider, key) => aiCheck(provider, key ? String(key).trim() : null));
     ipcMain.handle('ai-call', (e, id, body) => aiCall(e.sender, String(id), body));
     ipcMain.handle('ai-abort', (_e, id) => { aiRuns.get(String(id))?.abort(); });

@@ -13,15 +13,15 @@ const OA_MODELS = ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol
 const OA_ANSWER_MODEL = 'gpt-6.3-astra';
 const OA_DIGEST_MODEL = 'gpt-6-luna';
 const PROVIDERS = [
-  { id: 'claude', name: 'Claude', keyTitle: 'Claude API 키를 넣어 주세요', keyHelp: 'platform.claude.com 의 API Keys 에서 만든 키예요.', hint: 'sk-ant-…' },
-  { id: 'baze', name: '챗쿠 (ChatKHU)', keyTitle: '챗쿠 API 키를 넣어 주세요', keyHelp: 'ChatKHU 의 BAZE API 키예요. 쓸 수 있는 모델은 키를 넣으면 불러와요.', hint: 'API 키' },
-  { id: 'openai', name: 'ChatGPT (OpenAI)', keyTitle: 'OpenAI API 키를 넣어 주세요', keyHelp: 'platform.openai.com 의 API keys 에서 만든 키예요.', hint: 'sk-…' },
+  { id: 'claude', name: 'Claude', keyTitle: 'Claude API 키를 넣어 주세요', keyHelp: 'platform.claude.com 의 API Keys 에서 만든 키예요.', keyUrl: 'https://platform.claude.com/settings/keys', hint: 'sk-ant-…' },
+  { id: 'baze', name: '챗쿠 (ChatKHU)', keyTitle: '챗쿠 API 키를 넣어 주세요', keyHelp: 'ChatKHU 의 BAZE API 키예요. 쓸 수 있는 모델은 키를 넣으면 불러와요.', keyUrl: 'https://docs.mindlogic.ai/docs/general/api-gateway/getting-started/authentication', keyUrlName: '키 안내 문서 열기', hint: 'API 키' },
+  { id: 'openai', name: 'ChatGPT (OpenAI)', keyTitle: 'OpenAI API 키를 넣어 주세요', keyHelp: 'platform.openai.com 의 API keys 에서 만든 키예요.', keyUrl: 'https://platform.openai.com/api-keys', hint: 'sk-…' },
 ];
 const STYLES = [
-  { id: 'short', name: '짧게 핵심만', text: '답은 세 문장 안팎으로 핵심만 말합니다.' },
+  { id: 'short', name: '짧게 핵심만', text: '서너 문장 안팎으로 답합니다. 첫 문장은 결국 무엇을 말하는지, 이어서 가장 중요한 것 하나와 그 이유를 말합니다. 나머지는 과감히 줄입니다.' },
   { id: 'detail', name: '자세히 풀어서', text: '개념의 배경과 이유까지 풀어서 설명하고, 예를 하나 듭니다.' },
   { id: 'steps', name: '단계별 풀이', text: '번호를 붙인 단계로 나눠 한 단계씩 설명합니다.' },
-  { id: 'exam', name: '시험 대비 요점', text: '시험에 나올 요점을 목록으로 정리하고, 헷갈리기 쉬운 점을 따로 적습니다.' },
+  { id: 'exam', name: '시험 대비 요점', text: '시험에 나올 요점을 중요한 순서로 목록으로 정리합니다. 꼭 외울 것과 이해만 하면 되는 것을 가르고, 헷갈리기 쉬운 점과 나올 만한 문제 꼴을 따로 적습니다.' },
   { id: 'custom', name: '직접 쓰기', text: '' },
 ];
 const STYLE_MAX = 600;
@@ -32,7 +32,7 @@ const QUOTE_WAIT_MS = 180;
 const QUOTE_ASK = '이 부분을 설명해 줘'; // 질문 없이 보낼 때
 const STEP_MIN_MS = 900; // 「확인하는 중」「읽는 중」이 번쩍 지나가지 않게 보여 주는 최소 시간
 const DONE_SHOW_MS = 800; // 「확인했어요」를 보여 주는 시간
-const READ_CREEP_MS = 200, READ_CREEP_RATE = 0.05, READ_CREEP_TO = 0.9, READ_FULL_MS = 450; // 읽기 막대
+const READ_STEP_MS = 500, READ_CREEP_S = 14, READ_CREEP_TO = 0.85, READ_FULL_MS = 550; // 읽기 막대: 끝난 만큼은 빨리, 읽는 중인 몫은 길게 한 번에
 const PREFS_V = 1;
 const KEY_MIN = 20; // 이보다 짧으면 덜 복사된 키
 const MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
@@ -45,7 +45,7 @@ const ANSWER_MODEL = 'claude-sonnet-5-5';
 const DIGEST_MODEL = 'claude-haiku-5-5';
 const IMG_LONG_EDGE = 1288; // 보내는 슬라이드 그림 긴 변(px) = 28px 조각 46개
 const IMG_QUALITY = 0.85;
-const DIGEST_MAX_TOKENS = 1800;
+const DIGEST_MAX_TOKENS = 6000; // 글이 많은 쪽도 끝까지
 const ANSWER_MAX_TOKENS = 4000;
 const DIGEST_PARALLEL = 3;
 const RETRY_WAITS_MS = [2000, 6000];
@@ -81,6 +81,7 @@ const DIGEST_SYSTEM = `당신은 강의 슬라이드 한 쪽을 글 기록으로
 - @(x,y,w,h) 식을 글자로 적고(예: PV = C / (1 + r)^n), 각 기호 · 숫자가 뜻하는 것과 그 값이 슬라이드 어디에 있는지
 빈 자리: 글이나 그림이 없는 큰 영역 @(x,y,w,h)
 요지: 이 쪽이 말하려는 것 한두 문장
+중요: 이 쪽에서 가장 중요한 것 한두 가지와, 예시 · 장식 · 부수 설명처럼 덜 중요한 것
 
 규칙:
 - @(x,y,w,h) 는 슬라이드 왼쪽 위를 (0,0), 오른쪽 아래를 (100,100)으로 한 백분율 정수입니다. x,y 는 영역의 왼쪽 위입니다.
@@ -88,16 +89,27 @@ const DIGEST_SYSTEM = `당신은 강의 슬라이드 한 쪽을 글 기록으로
 - 슬라이드에 없는 내용을 지어내지 않습니다. 읽히지 않는 글자는 [안 읽힘]으로 적습니다.
 - 슬라이드의 언어 그대로 옮기고, 설명 문장은 한국어로 씁니다.`;
 
-const ANSWER_SYSTEM = `당신은 강의 슬라이드를 같이 보며 설명해 주는 조교입니다. 사용자는 PDF 뷰어에서 슬라이드를 넘겨 보다가 지금 보는 쪽에 대해 묻습니다.
+const ANSWER_SYSTEM = `당신은 강의 슬라이드를 같이 보며 설명해 주는 조교입니다. 사용자는 PDF 뷰어에서 슬라이드를 넘겨 보다가 지금 보는 쪽에 대해 묻습니다. 슬라이드는 사용자 눈앞에 있습니다.
 
+어떻게 설명하나:
+- 슬라이드에 적힌 것을 순서대로 다시 읽어 주지 않습니다. 사용자가 이미 보고 있습니다. 슬라이드가 「결국 무엇을 말하려는지」를 먼저 한 문장으로 말합니다.
+- 중요한 것과 덜 중요한 것을 가릅니다. 이 쪽에서 꼭 가져가야 할 것 한두 가지를 **굵게** 짚고, 나머지는 「참고만 해도 돼요」처럼 가볍다고 말해 줍니다. 모든 항목을 같은 무게로 나열하지 않습니다.
+- 「왜」를 채웁니다. 왜 이렇게 되는지, 왜 이것이 중요한지, 앞뒤 쪽이나 과목 흐름에서 어디에 놓이는지를 말합니다. 기록에 다른 쪽이 있으면 연결되는 쪽을 「12쪽」처럼 가리킵니다.
+- 슬라이드에 없는 직관 · 예 · 비유 · 흔히 헷갈리는 점을 당신의 지식으로 보탭니다. 보탠 내용은 「슬라이드에는 없지만」이라고 밝히고, 확실하지 않으면 그렇다고 말합니다.
+- 시험이나 실무에서 물을 만한 지점, 틀리기 쉬운 지점이 있으면 한 줄로 짚습니다.
+- 질문이 구체적이면(숫자, 용어, 한 줄의 뜻) 그것에 바로 답하고 위 틀을 억지로 채우지 않습니다.
+
+기록과 원본:
 - 아래 <문서 기록>은 각 쪽을 미리 글로 옮긴 것입니다. 먼저 이 기록으로 답합니다.
-- 기록만으로 부족하거나 질문이 그림의 세부(색, 모양, 작은 글씨, 정확한 위치)를 묻거나, 무엇을 가리키는지 애매하면 view_page 도구로 그 쪽 그림을 봅니다. 필요할 때만 씁니다.
+- 기록만으로 부족하거나, 기록이 끊겼거나 [안 읽힘]이 있거나, 질문이 그림의 세부(색, 모양, 작은 글씨, 정확한 위치)를 묻거나, 무엇을 가리키는지 애매하면 view_page 도구로 그 쪽 그림을 바로 봅니다. 「필요하면 확인해 드릴게요」처럼 미루거나 사용자에게 되묻지 않고, 확인한 뒤에 답합니다.
 - 「이거」「여기」처럼 가리키는 말은 지금 보는 쪽을 뜻합니다.
 - <선택한 글>이 있으면 사용자가 슬라이드에서 직접 골라 가리킨 부분입니다. 질문은 그 부분에 대한 것입니다.
-- 기록에 없는 쪽(아직 읽지 않은 쪽)은 모른다고 말하고, 그 쪽을 읽게 해 달라고 합니다.
+- 기록에 없는 쪽(아직 읽지 않은 쪽)은 view_page 로 볼 수 있으면 보고, 여러 쪽에 걸친 질문이면 남은 쪽을 읽게 해 달라고 합니다.
+
+형식:
 - 근거가 된 쪽은 「12쪽」처럼 적습니다.
 - 계산은 식 → 넣는 숫자(슬라이드 어디서 왔는지) → 답 순서로 보여 줍니다.
-- 한국어 해요체로, 짧고 분명하게 답합니다. 수식은 일반 글자로 적습니다(LaTeX 쓰지 않음).
+- 한국어 해요체로 답합니다. 수식은 일반 글자로 적습니다(LaTeX 쓰지 않음).
 
 슬라이드 위에 표시하기(annotate 도구):
 - 사용자가 표시해 달라고 하거나, 계산 · 식 · 표 · 그림처럼 「어디의 무엇」을 짚어야 이해가 쉬운 설명일 때 씁니다. 뜻만 묻는 단순한 질문에는 쓰지 않습니다.
@@ -360,6 +372,14 @@ function build() {
     e.stopPropagation();
     toggle(false);
   }, true);
+  // 설정이 열린 채 다른 곳을 누르면 닫는다
+  document.addEventListener('pointerdown', (e) => {
+    if (!el.aiMenu.hidden && !e.target.closest('#aiMenu, #aiMenuBtn')) el.aiMenu.hidden = true;
+  }, true);
+  panel.addEventListener('click', async (e) => {
+    const l = e.target.closest('[data-url]');
+    if (l && !(await host.openUrl(l.dataset.url))) ctx.toast('이 주소는 열 수 없어요');
+  });
   panel.addEventListener('keydown', (e) => { if (!e.ctrlKey) e.stopPropagation(); });
   panel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
 }
@@ -377,7 +397,7 @@ function paintPrefs() {
   }
   for (const b of el.aiKeyProvider.children) b.classList.toggle('on', b.dataset.provider === p.id);
   el.aiKeyTitle.textContent = p.keyTitle;
-  el.aiKeyHelp.textContent = p.keyHelp;
+  el.aiKeyHelp.replaceChildren(p.keyHelp + ' ', linkEl(p.keyUrl, p.keyUrlName || '키 만드는 곳 열기'));
   el.aiKeyIn.placeholder = p.hint;
   el.aiStyleCustom.hidden = prefs.style !== 'custom';
   for (const b of [...el.aiScopeStyle.children, ...el.aiMenuStyle.children, ...el.aiQuickStyle.children]) b.classList.toggle('on', b.dataset.style === prefs.style);
@@ -440,8 +460,28 @@ function paintUsage() {
   el.aiUsage.textContent = `이 문서에 쓴 토큰: 입력 ${A.usage.in.toLocaleString()} · 출력 ${A.usage.out.toLocaleString()}`;
 }
 
-function keyError(text) {
-  el.aiKeyErr.textContent = text;
+// 누르면 브라우저로 여는 주소
+function linkEl(url, label) {
+  const b = h('button', 'lnk', label || url);
+  b.type = 'button';
+  b.dataset.url = url;
+  return b;
+}
+// 글 속의 https 주소를 누를 수 있게 넣는다
+function linkify(node, text) {
+  const re = /https:\/\/[^\s"'<>)\]]+/g;
+  let at = 0, m;
+  while ((m = re.exec(text))) {
+    const url = m[0].replace(/[.,;:!?]+$/, '');
+    node.append(text.slice(at, m.index), linkEl(url));
+    at = m.index + url.length;
+  }
+  node.append(text.slice(at));
+  return node;
+}
+function keyError(text, withLink) {
+  el.aiKeyErr.replaceChildren();
+  if (text) { linkify(el.aiKeyErr, text); if (withLink) el.aiKeyErr.append(' ', linkEl(provider().keyUrl, provider().keyUrlName || '키 만드는 곳 열기')); }
   el.aiKeyErr.hidden = !text;
   el.aiKeyIn.classList.toggle('bad', !!text);
 }
@@ -460,7 +500,7 @@ async function saveKey() {
   if (el.aiKeySave.disabled) return;
   const v = el.aiKeyIn.value.trim().replace(/^["'`]+|["'`]+$/g, '').replace(/^Bearer\s+/i, '');
   const bad = keyProblem(v);
-  if (bad) { keyError(bad); el.aiKeyIn.focus(); return; }
+  if (bad) { keyError(bad, true); el.aiKeyIn.focus(); return; }
   const id = prefs.provider;
   keyError('');
   el.aiKeySave.disabled = true;
@@ -472,7 +512,7 @@ async function saveKey() {
   if (id !== prefs.provider) { reset(); return; }
   if (!chk.ok && (chk.status === 401 || chk.status === 403)) reset();
   if (!chk.ok && (chk.status === 401 || chk.status === 403)) {
-    keyError(`${provider().name} 에서 이 키를 받아 주지 않았어요. 키를 다시 복사하거나 새로 만들어 주세요.` + (chk.detail ? ` (${chk.detail})` : ''));
+    keyError(`${provider().name} 에서 이 키를 받아 주지 않았어요. 키를 다시 복사하거나 새로 만들어 주세요.` + (chk.detail ? ` (${chk.detail})` : ''), true);
     el.aiKeyIn.select();
     return;
   }
@@ -537,7 +577,8 @@ function showError(err, where) {
   else if (st === 400 || st === 422) action = 'model';
   if (where) text = `${where}: ${text}`;
   const n = addNote(text, true);
-  if (err.detail && st !== 401) n.append(h('small', null, err.detail));
+  if (err.detail && st !== 401) n.append(linkify(h('small'), err.detail));
+  if (st === 401 || st === 402) n.append(' ', linkEl(provider().keyUrl, st === 402 ? `${name} 열기` : provider().keyUrlName || '키 만드는 곳 열기'));
   if (action === 'model') {
     const b = h('button', 'clr', '모델 바꾸기');
     b.addEventListener('click', () => { el.aiMenu.hidden = false; paintUsage(); (TYPED[prefs.provider] ? el.aiOaAnswer : el.aiAnswerModel).focus(); });
@@ -911,7 +952,8 @@ async function digestPage(p) {
   if (r.error) return r;
   const out = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   if (!out) return { error: { status: -2, message: r.stop_reason === 'max_tokens' ? '모델이 생각만 하다 끝났어요. 다른 모델로 바꿔 주세요' : '모델이 빈 답을 보냈어요. 다시 하거나 다른 모델로 바꿔 주세요' } };
-  A.digest[p] = out;
+  // 그래도 길이 한도에서 끊겼으면 PDF 의 글을 그대로 붙여 빠진 글이 없게 한다
+  A.digest[p] = r.stop_reason === 'max_tokens' ? `${out}\n[기록이 길이 한도에서 끊겼습니다. 아래는 이 쪽의 글 전체입니다. 그림 내용이 필요하면 view_page 로 봅니다.]\n${lines || '(추출한 글 없음)'}` : out;
   saveSoon();
   return {};
 }
@@ -928,19 +970,22 @@ async function readPages(list, tell) {
   run.stop = false;
   setSending(true);
   el.aiRead.hidden = false;
-  let done = 0, failed = null, failedPage = 0, shownPart = 0;
+  let done = 0, failed = null, failedPage = 0, shownPart = 0, creepT = 0;
+  const fill = el.aiReadBar.firstElementChild;
+  const bar = (part, ms, ease) => { // 뒤로 가지 않게, 지금 보이는 자리에서 이어서
+    const now = new DOMMatrix(getComputedStyle(fill).transform).a || 0;
+    shownPart = Math.max(part, now, shownPart * 0);
+    fill.style.transition = `transform ${ms}ms ${ease}`;
+    fill.style.transform = `scaleX(${Math.max(part, now)})`;
+  };
   const paint = () => {
     el.aiReadText.textContent = todo.length > 1 ? `${done} / ${todo.length}쪽 읽는 중` : `${todo[0]}쪽 읽는 중`;
-    shownPart = Math.max(shownPart, done / todo.length);
-    el.aiReadBar.firstElementChild.style.width = shownPart * 100 + '%';
+    bar(done / todo.length, READ_STEP_MS, 'cubic-bezier(0.2, 0.8, 0.2, 1)');
+    clearTimeout(creepT);
+    if (done < todo.length) creepT = setTimeout(() => bar((done + Math.min(DIGEST_PARALLEL, todo.length - done) * READ_CREEP_TO) / todo.length, READ_CREEP_S * 1000, 'cubic-bezier(0.05, 0.5, 0.2, 1)'), READ_STEP_MS);
     paintStatus();
   };
   paint();
-  const creep = setInterval(() => { // 다음 쪽이 끝날 자리 바로 앞까지 천천히
-    const goal = Math.min(1, (done + Math.min(DIGEST_PARALLEL, todo.length - done) * READ_CREEP_TO) / todo.length);
-    shownPart += (goal - shownPart) * READ_CREEP_RATE;
-    el.aiReadBar.firstElementChild.style.width = shownPart * 100 + '%';
-  }, READ_CREEP_MS);
   const queue = [...todo];
   const worker = async () => {
     while (queue.length && !run.stop && !failed && A.path === path) {
@@ -952,10 +997,11 @@ async function readPages(list, tell) {
     }
   };
   await Promise.all([sleep(STEP_MIN_MS), ...Array.from({ length: Math.min(DIGEST_PARALLEL, todo.length) }, worker)]);
-  clearInterval(creep);
-  if (!failed && !run.stop) { el.aiReadBar.firstElementChild.style.width = '100%'; await sleep(READ_FULL_MS); } // 다 찬 것을 보여 주고 닫음
+  clearTimeout(creepT);
+  if (!failed && !run.stop) { bar(1, 320, 'ease-out'); await sleep(READ_FULL_MS); } // 다 찬 것을 보여 주고 닫음
   el.aiRead.hidden = true;
-  el.aiReadBar.firstElementChild.style.width = '0%';
+  fill.style.transition = 'none';
+  fill.style.transform = 'scaleX(0)';
   run.busy = false;
   setSending(false);
   paintStatus();

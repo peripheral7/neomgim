@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('host', {
   ocrGet: (p) => ipcRenderer.invoke('ocr-get', p),
   ocrSet: (p, data) => ipcRenderer.invoke('ocr-set', p, data),
   aiKey: (action, value, provider) => ipcRenderer.invoke('ai-key', action, value, provider),
+  openUrl: (url) => ipcRenderer.invoke('open-url', url),
   aiCheck: (provider, key) => ipcRenderer.invoke('ai-check', provider, key),
   aiCall: (id, body) => ipcRenderer.invoke('ai-call', id, body),
   aiAbort: (id) => ipcRenderer.invoke('ai-abort', id),

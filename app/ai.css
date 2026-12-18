@@ -134,12 +134,15 @@ body.no-anim #ai { transition-duration: 1ms; }
 .note2.bad { color: #ff8a80; align-self: stretch; padding: 8px 10px; border-radius: var(--r-s); background: rgba(255, 69, 58, 0.12); -webkit-user-select: text; user-select: text; }
 .note2 small { display: block; margin-top: 3px; font-size: 11px; opacity: 0.75; overflow-wrap: anywhere; }
 #aiKeyErr { margin: 0; padding: 8px 10px; border-radius: var(--r-s); background: rgba(255, 69, 58, 0.12); color: #ff8a80; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.lnk { all: unset; cursor: pointer; color: #6cb6ff; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.lnk:hover { color: #9ccfff; }
+.lnk:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 #aiKeyIn.bad { border-color: #ff6b61; }
 #aiKeySave:disabled { opacity: 0.85; pointer-events: none; }
 
 #aiRead { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 8px 8px 8px 12px; border-radius: var(--r-m); background: rgba(255, 255, 255, 0.06); flex: none; font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; }
 #aiReadBar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-#aiReadBar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 200ms ease; }
+#aiReadBar i { display: block; height: 100%; width: 100%; background: var(--accent); border-radius: 2px; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
 #aiRead .tb { height: 26px; background: var(--hover); }
 
 /* 화면이 바뀔 때 부드럽게 */
@@ -172,3 +175,8 @@ body.no-anim #ai *, body.no-anim #aiSide * { animation-duration: 1ms !important;
 #aiSend.stop { background: var(--press); }
 @media (prefers-reduced-motion: reduce) { #ai *, #aiSide * { animation-duration: 1ms !important; } .fresh .am, .fresh .sn { animation: none; } #ai { transition-duration: 1ms; } .msg.wait::after { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { #ai::before { background: #1c1c1f; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+/* 저장 창: 두 단추를 같은 크기로 */
+#savePop .row:last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#savePop .primary, #savePop .tb { height: 38px; padding: 0 12px; border-radius: 19px; font-size: 13.5px; font-weight: 600; display: grid; place-items: center; white-space: nowrap; }
+#savePop .tb { background: var(--hover); }
+#savePop .tb:hover { background: var(--press); }
