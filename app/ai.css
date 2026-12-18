@@ -61,12 +61,19 @@ body.no-anim #ai { transition-duration: 1ms; }
 #aiHead b { font-weight: 600; }
 #aiStatus { flex: 1; min-width: 0; color: var(--fg-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-#aiMenu { margin: 0 12px 8px; padding: 10px; border-radius: var(--r-m); background: rgba(255, 255, 255, 0.06); display: flex; flex-direction: column; gap: 8px; flex: none; -webkit-user-select: none; user-select: none; }
+#aiMenu { position: absolute; left: 0; right: 0; top: var(--bar-h); bottom: 0; z-index: 2; padding: 4px 14px 16px; overflow-y: auto; background: #1a1a1e; display: flex; flex-direction: column; gap: 10px; -webkit-user-select: none; user-select: none; }
+.aiCard { display: flex; flex-direction: column; gap: 9px; padding: 13px 13px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.055); flex: none; }
+.aiCard h4 { margin: 0 0 1px; font-size: 12px; font-weight: 600; color: var(--fg-2); letter-spacing: 0.01em; }
+.aiCard .tb { height: 34px; background: rgba(255, 255, 255, 0.09); border-radius: 9px; }
+.aiCard .tb:hover { background: rgba(255, 255, 255, 0.15); }
+.aiCard .tb:disabled { opacity: 0.38; pointer-events: none; }
+.aiCard .aiChips { margin-bottom: 0; }
+.aiBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .aiRow { display: flex; align-items: center; gap: 8px; }
 .aiRow > span { flex: none; width: 96px; color: var(--fg-2); font-size: 12px; }
-.aiRow select { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: var(--r-s); border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.3); color: var(--fg); font: inherit; outline: none; }
+.aiRow select { flex: 1; min-width: 0; height: 34px; padding: 0 8px; border-radius: var(--r-s); border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.3); color: var(--fg); font: inherit; outline: none; }
 .aiRow select:focus { border-color: var(--accent); }
-.aiRow .txt { flex: 1; min-width: 0; height: 30px; }
+.aiRow .txt { flex: 1; min-width: 0; height: 34px; }
 #aiStyleCustom { height: auto; resize: none; line-height: 1.5; }
 .aiSeg { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(0, 0, 0, 0.3); align-self: flex-start; }
 .aiSeg button { all: unset; padding: 6px 12px; border-radius: 7px; font-size: 12.5px; cursor: pointer; color: var(--fg-2); }
@@ -75,7 +82,17 @@ body.no-anim #ai { transition-duration: 1ms; }
 .aiRow .tb { flex: 1; background: var(--hover); }
 .aiRow .tb:hover { background: var(--press); }
 .aiRow .tb:disabled { opacity: 0.4; pointer-events: none; }
-#aiUsage { color: var(--fg-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.aiMenuHead { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 2px; position: sticky; top: -4px; background: #1a1a1e; z-index: 1; }
+.aiMenuHead b { font-size: 15px; font-weight: 600; }
+.aiMenuHead .tb { background: var(--accent); color: #fff; padding: 0 14px; }
+#aiReadAll { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: rgba(10, 132, 255, 0.22); color: #8cc4ff; font-size: 12px; font-weight: 600; }
+#aiReadAll:hover { background: rgba(10, 132, 255, 0.36); }
+.aiChips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.aiChips button { all: unset; padding: 6px 12px; border-radius: 15px; font-size: 12.5px; cursor: pointer; background: rgba(255, 255, 255, 0.08); color: var(--fg-2); transition: background-color 140ms ease, color 140ms ease; }
+.aiChips button:hover { background: rgba(255, 255, 255, 0.14); }
+.aiChips button.on { background: var(--accent); color: #fff; }
+.aiChips button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#aiUsage { color: var(--fg-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 
 #aiBody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #aiKey, #aiScope { padding: 20px 16px; display: flex; flex-direction: column; gap: 10px; -webkit-user-select: none; user-select: none; }
@@ -118,13 +135,34 @@ body.no-anim #ai { transition-duration: 1ms; }
 .note2 small { display: block; margin-top: 3px; font-size: 11px; opacity: 0.75; overflow-wrap: anywhere; }
 #aiKeyErr { margin: 0; padding: 8px 10px; border-radius: var(--r-s); background: rgba(255, 69, 58, 0.12); color: #ff8a80; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 #aiKeyIn.bad { border-color: #ff6b61; }
-#aiKeySave:disabled { opacity: 0.6; pointer-events: none; }
+#aiKeySave:disabled { opacity: 0.85; pointer-events: none; }
 
 #aiRead { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 8px 8px 8px 12px; border-radius: var(--r-m); background: rgba(255, 255, 255, 0.06); flex: none; font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; }
 #aiReadBar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 #aiReadBar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 200ms ease; }
 #aiRead .tb { height: 26px; background: var(--hover); }
 
+/* 화면이 바뀔 때 부드럽게 */
+#aiKey:not([hidden]), #aiScope:not([hidden]), #aiLog:not([hidden]), #aiMenu:not([hidden]) { animation: ai-sec 360ms var(--ease) backwards; }
+#aiRead:not([hidden]), #aiQuote:not([hidden]), #aiKeyErr:not([hidden]), .note2, .msg { animation: ai-sec 280ms var(--ease) backwards; }
+@keyframes ai-sec { from { opacity: 0; translate: 0 8px; } }
+#aiKeySave { transition: background-color 240ms ease, opacity 200ms ease; }
+#aiKeySave.busy::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: #fff; animation: ai-spin 700ms linear infinite; }
+#aiKeySave.done { background: #30d158; opacity: 1; }
+#aiKeyIn:disabled { opacity: 0.6; }
+@keyframes ai-spin { to { rotate: 360deg; } }
+body.no-anim #ai *, body.no-anim #aiSide * { animation-duration: 1ms !important; }
+#aiQuickStyle { flex: none; flex-wrap: nowrap; overflow-x: auto; margin: 0 12px 7px; padding-bottom: 1px; scrollbar-width: none; -webkit-user-select: none; user-select: none; }
+#aiQuickStyle::-webkit-scrollbar { display: none; }
+#aiQuickStyle button { flex: none; padding: 5px 11px; font-size: 12px; }
+#aiRead { position: relative; z-index: 3; }
+.aiKeyBtns { display: flex; gap: 8px; align-items: center; }
+.aiKeyBtns .tb { height: 36px; padding: 0 14px; background: var(--hover); }
+#aiQuote { position: relative; margin: 0 12px 6px; padding: 8px 34px 8px 12px; border-left: 3px solid var(--accent); border-radius: 0 var(--r-s) var(--r-s) 0; background: rgba(10, 132, 255, 0.12); flex: none; }
+#aiQuote b { display: block; font-size: 11px; font-weight: 600; color: #6cb6ff; margin-bottom: 2px; -webkit-user-select: none; user-select: none; }
+#aiQuote p { margin: 0; font-size: 12.5px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+#aiQuote .ib { position: absolute; right: 3px; top: 3px; width: 26px; height: 26px; }
+#aiQuote .ib svg { width: 14px; height: 14px; }
 #aiForm { display: flex; align-items: flex-end; gap: 6px; margin: 0 12px 12px; padding: 6px 6px 6px 12px; border-radius: 18px; border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.3); flex: none; }
 #aiForm:focus-within { border-color: var(--accent); }
 #aiIn { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; resize: none; padding: 6px 0; line-height: 1.5; max-height: 140px; }
@@ -132,5 +170,5 @@ body.no-anim #ai { transition-duration: 1ms; }
 #aiSend { border-radius: 50%; background: var(--accent); color: #fff; flex: none; }
 #aiSend:hover { background: var(--accent); filter: brightness(1.1); }
 #aiSend.stop { background: var(--press); }
-@media (prefers-reduced-motion: reduce) { .fresh .am, .fresh .sn { animation: none; } #ai { transition-duration: 1ms; } .msg.wait::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #ai *, #aiSide * { animation-duration: 1ms !important; } .fresh .am, .fresh .sn { animation: none; } #ai { transition-duration: 1ms; } .msg.wait::after { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { #ai::before { background: #1c1c1f; -webkit-backdrop-filter: none; backdrop-filter: none; } }

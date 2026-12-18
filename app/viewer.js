@@ -25,6 +25,8 @@ const RAIL_HIDE_MS = 260;
 const IDLE_MS = 2200;
 const BADGE_MS = 1100;
 const TOAST_MS = 1800;
+const TOAST_PER_CHAR_MS = 70; // 긴 알림은 읽을 만큼 더 오래
+const TOAST_MAX_MS = 7000;
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 8;
 const ZOOM_STEP = 1.2;
@@ -758,7 +760,7 @@ function badge(t) {
   clearTimeout(badgeT);
   badgeT = setTimeout(() => el.classList.remove('on'), BADGE_MS);
 }
-function toast(t, ms = TOAST_MS) {
+function toast(t, ms = Math.min(TOAST_MAX_MS, Math.max(TOAST_MS, 900 + String(t).length * TOAST_PER_CHAR_MS))) {
   const el = $('toast');
   el.textContent = t;
   el.classList.add('on');
