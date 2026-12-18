@@ -157,7 +157,7 @@ function geom(vp, p) {
 // 창 모드: 막대가 늘 떠 있어 그 아래에 맞춤
 const stageH = () => window.innerHeight - (S.fs ? 0 : BAR_H);
 // 목록 고정: 목록 옆 영역에 맞춤
-const stageW = () => window.innerWidth - (S.railPin && S.pdf ? RAIL_W : 0) - (S.aiOpen && S.pdf ? AI_W : 0);
+const stageW = () => window.innerWidth - (S.railPin && S.pdf ? RAIL_W : 0) - (S.aiOpen && S.pdf ? AI_W : 0) - (S.pdf ? S.sideW || 0 : 0);
 const fitScale = (g) => Math.min(stageW() / g.bw, stageH() / g.bh);
 
 // ── 그리기 ──
@@ -199,6 +199,7 @@ function layout() {
   textEl.style.setProperty('--total-scale-factor', s);
   textEl.style.setProperty('--scale-factor', s);
   ocrEl.style.setProperty('--s', s);
+  pageEl.style.setProperty('--s', s);
   ink.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
   body.classList.toggle('fit', S.z <= 1);
   for (const n of notesEl.children) n.style.rotate = -g.th + 'deg';
@@ -671,7 +672,7 @@ function chrome() {
   const sc = Math.min((W - rw) / W, (H - bh) / H);
   stage.style.setProperty('--sc', sc);
   stage.style.setProperty('--tx', rw / 2 + 'px');
-  body.style.setProperty('--slide-cx', ((railOn ? RAIL_W : 0) - (S.aiOpen && S.pdf ? AI_W : 0)) / 2 + 'px'); // 슬라이드 가운데
+  body.style.setProperty('--slide-cx', ((railOn ? RAIL_W : 0) - (S.aiOpen && S.pdf ? AI_W : 0) - (S.pdf ? S.sideW || 0 : 0)) / 2 + 'px'); // 슬라이드 가운데
   stage.style.setProperty('--ty', bh / 2 + 'px');
 }
 function holdBar(ms = 0) {
@@ -1449,7 +1450,7 @@ $('black').addEventListener('click', () => { $('black').hidden = true; });
 window.addEventListener('resize', () => { chrome(); refit(); });
 
 // ── 시작 ──
-const ai = initAI({ S, host, pdfjs, getPage, composePage, show, toast, rotOf, relayout: () => { chrome(); refit(); } });
+const ai = initAI({ S, host, pdfjs, getPage, composePage, show, toast, rotOf, view: () => cur, ocrLines: (p) => ocr.data[p]?.lines, relayout: () => { chrome(); refit(); } });
 loadPrefs();
 applyPrefs();
 loadRecent();

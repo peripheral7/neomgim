@@ -21,6 +21,13 @@ const HISTORY_TURNS = 12;
 const TOOL_ROUNDS = 4;
 const SAVE_MS = 500;
 const PREFS_KEY = 'nk-ai-prefs';
+const SIDE_W = 248; // 바깥 여백 메모 띠 폭 (style: --side-w)
+const MARK_STEP_MS = 320; // 표시가 하나씩 나타나는 간격
+const MARKS_MAX = 24;
+const NOTE_W = 0.3; // 슬라이드 안 메모 기본 폭(슬라이드 폭 대비)
+const FIND_PAD = 0.14; // 찾은 글자 둘레 여유(글자 높이 대비)
+const NARROW_CHAR = 0.55; // 영문 · 숫자 글자 폭(한글 대비)
+const MARK_COLORS = ['yellow', 'green', 'pink', 'blue'];
 const LINE_GAP = 0.6; // 같은 줄로 묶는 세로 차이(글자 높이 대비)
 
 const DIGEST_SYSTEM = `당신은 강의 슬라이드 한 쪽을 글 기록으로 옮깁니다. 나중에 다른 모델이 슬라이드 그림 없이 이 기록만 읽고 질문에 답하고, 슬라이드 위 위치를 가리켜 설명합니다. 그래서 내용과 위치를 빠짐없이, 군더더기 없이 적습니다.
@@ -53,7 +60,14 @@ const ANSWER_SYSTEM = `당신은 강의 슬라이드를 같이 보며 설명해 
 - 기록에 없는 쪽(아직 읽지 않은 쪽)은 모른다고 말하고, 그 쪽을 읽게 해 달라고 합니다.
 - 근거가 된 쪽은 「12쪽」처럼 적습니다.
 - 계산은 식 → 넣는 숫자(슬라이드 어디서 왔는지) → 답 순서로 보여 줍니다.
-- 한국어 해요체로, 짧고 분명하게 답합니다. 수식은 일반 글자로 적습니다(LaTeX 쓰지 않음).`;
+- 한국어 해요체로, 짧고 분명하게 답합니다. 수식은 일반 글자로 적습니다(LaTeX 쓰지 않음).
+
+슬라이드 위에 표시하기(annotate 도구):
+- 사용자가 표시해 달라고 하거나, 계산 · 식 · 표 · 그림처럼 「어디의 무엇」을 짚어야 이해가 쉬운 설명일 때 씁니다. 뜻만 묻는 단순한 질문에는 쓰지 않습니다.
+- 가져오는 숫자 · 기호 · 항목마다 highlight 를 하나씩 만들고 n 에 1부터 번호를 줍니다. find 에는 슬라이드에 적힌 글자를 그대로 넣습니다(뷰어가 그 글자 자리를 찾아 맞춥니다). 글자가 아닌 그림 · 영역은 box 로 좌표를 줍니다.
+- 풀이 과정과 계산은 note 로 적습니다. 기록의 「빈 자리」가 메모가 들어갈 만큼 크면 그 안의 x,y,w 를 주고, 아니면 좌표 없이 보냅니다. 좌표 없는 메모는 슬라이드 바깥 여백에 적힙니다. 글이나 그림 위에 메모를 겹치지 않습니다.
+- 색으로 종류를 가릅니다(예: 넣는 값 yellow, 결과 green).
+- 답하는 글에서는 같은 번호를 ① ② 처럼 적어 표시와 짝을 맞춥니다.`;
 
 const VIEW_TOOL = {
   name: 'view_page',
@@ -61,9 +75,37 @@ const VIEW_TOOL = {
   input_schema: { type: 'object', properties: { page: { type: 'integer', description: '볼 쪽 번호(1부터)' } }, required: ['page'] },
 };
 
+const ANNOTATE_TOOL = {
+  name: 'annotate',
+  description: '슬라이드 한 쪽 위에 형광펜 · 테두리 · 메모를 그려 설명합니다. 같은 쪽에 다시 부르면 앞의 표시를 지우고 새로 그립니다. 좌표는 슬라이드 왼쪽 위 (0,0), 오른쪽 아래 (100,100) 백분율입니다.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      page: { type: 'integer', description: '표시할 쪽 번호(1부터)' },
+      marks: {
+        type: 'array',
+        description: '그리는 순서대로. 화면에도 이 순서로 하나씩 나타납니다.',
+        items: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['highlight', 'box', 'note'], description: 'highlight: 글자 · 숫자에 형광펜, box: 영역에 테두리, note: 메모 글' },
+            find: { type: 'string', description: 'highlight · box: 슬라이드에 적힌 글자 그대로(짧게, 한 줄 안). 주면 그 글자 자리에 맞춥니다.' },
+            x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' },
+            text: { type: 'string', description: 'note 에 적을 글. 짧은 줄 여럿은 줄바꿈으로.' },
+            n: { type: 'integer', description: '번호(답하는 글의 ① ② 와 짝)' },
+            color: { type: 'string', enum: MARK_COLORS },
+          },
+          required: ['kind'],
+        },
+      },
+    },
+    required: ['page', 'marks'],
+  },
+};
+
 let ctx = null; // 뷰어가 내주는 것
 let host = null;
-const A = { path: null, digest: {}, chat: [], usage: { in: 0, out: 0 }, scope: null };
+const A = { path: null, digest: {}, chat: [], usage: { in: 0, out: 0 }, scope: null, marks: {} };
 const prefs = { answer: ANSWER_MODEL, digest: DIGEST_MODEL };
 const run = { busy: false, stop: false, ids: new Set(), reading: null };
 const el = {};
@@ -108,6 +150,7 @@ function build() {
       <label class="aiRow"><span>답하는 모델</span><select id="aiAnswerModel"></select></label>
       <label class="aiRow"><span>읽어 두는 모델</span><select id="aiDigestModel"></select></label>
       <div class="aiRow"><button class="tb" id="aiReadRest">남은 쪽 모두 읽기</button><button class="tb" id="aiReread">이 쪽 다시 읽기</button></div>
+      <div class="aiRow"><button class="tb" id="aiMarksClear">이 쪽 표시 지우기</button><button class="tb" id="aiMarksClearAll">모든 표시 지우기</button></div>
       <div class="aiRow"><button class="tb" id="aiClear">대화 지우기</button><button class="tb" id="aiKeyChange">키 바꾸기</button></div>
       <div id="aiUsage"></div>
     </div>
@@ -131,6 +174,18 @@ function build() {
       <button class="ib" id="aiSend" data-tip="보내기 (Enter)" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>`;
   document.body.append(panel);
+  const side = h('aside');
+  side.id = 'aiSide';
+  side.setAttribute('aria-label', '설명 메모');
+  side.innerHTML = '<header><b>설명 메모</b><button class="ib" id="aiSideClear" data-tip="이 쪽 표시 지우기" aria-label="이 쪽 표시 지우기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="aiSideList"></div>';
+  document.body.append(side);
+  el.side = side;
+  el.sideList = side.querySelector('#aiSideList');
+  side.querySelector('#aiSideClear').addEventListener('click', () => clearMarks(ctx.S.p));
+  side.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+  el.marks = h('div');
+  el.marks.id = 'aiMarks';
+  document.getElementById('ink').after(el.marks);
   for (const n of panel.querySelectorAll('[id]')) el[n.id] = n;
   el.panel = panel;
 
@@ -153,6 +208,8 @@ function build() {
   el.aiReadStop.addEventListener('click', () => { run.stop = true; });
   el.aiReadRest.addEventListener('click', () => { el.aiMenu.hidden = true; readPages(allPages()); });
   el.aiReread.addEventListener('click', () => { el.aiMenu.hidden = true; delete A.digest[ctx.S.p]; readPages([ctx.S.p]); });
+  el.aiMarksClear.addEventListener('click', () => { el.aiMenu.hidden = true; clearMarks(ctx.S.p); });
+  el.aiMarksClearAll.addEventListener('click', () => { el.aiMenu.hidden = true; clearMarks(); });
   el.aiClear.addEventListener('click', () => { A.chat = []; el.aiLog.replaceChildren(); el.aiMenu.hidden = true; saveSoon(); });
   el.aiKeyChange.addEventListener('click', async () => { await host.aiKey('clear'); el.aiMenu.hidden = true; refresh(); });
   el.aiForm.addEventListener('submit', (e) => { e.preventDefault(); if (run.busy) stopAll(); else ask(); });
@@ -163,8 +220,10 @@ function build() {
   });
   el.aiIn.addEventListener('input', () => { el.aiIn.style.height = 'auto'; el.aiIn.style.height = Math.min(el.aiIn.scrollHeight, 140) + 'px'; });
   el.aiLog.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-clear]');
+    if (c) { clearMarks(+c.dataset.clear); return; }
     const b = e.target.closest('[data-page]');
-    if (b) ctx.show(+b.dataset.page, +b.dataset.page > ctx.S.p ? 1 : -1);
+    if (b && +b.dataset.page !== ctx.S.p) ctx.show(+b.dataset.page, +b.dataset.page > ctx.S.p ? 1 : -1);
   });
   panel.addEventListener('keydown', (e) => { if (!e.ctrlKey) e.stopPropagation(); });
   panel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
@@ -200,6 +259,8 @@ function paintStatus() {
   el.aiStatus.textContent = !ctx.S.pdf || !n ? '' : n >= nPages() ? `${n}쪽 모두 읽음` : `${nPages()}쪽 중 ${n}쪽 읽음`;
   el.aiReadRest.disabled = run.busy || n >= nPages();
   el.aiReread.disabled = run.busy;
+  el.aiMarksClear.disabled = !A.marks[ctx.S.p]?.length;
+  el.aiMarksClearAll.disabled = !Object.keys(A.marks).length;
 }
 function paintUsage() {
   el.aiUsage.textContent = `이 문서에 쓴 토큰: 입력 ${A.usage.in.toLocaleString()} · 출력 ${A.usage.out.toLocaleString()}`;
@@ -219,7 +280,7 @@ function saveSoon() {
   clearTimeout(saveT);
   const path = A.path;
   if (!path) return;
-  const snap = { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope };
+  const snap = { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks };
   saveT = setTimeout(() => host.aiDocSet(path, snap), SAVE_MS);
 }
 function addUsage(u) {
@@ -238,6 +299,8 @@ async function onDoc() {
   A.chat = saved.chat || [];
   A.usage = saved.usage || { in: 0, out: 0 };
   A.scope = saved.scope || null;
+  A.marks = saved.marks || {};
+  drawMarks();
   el.aiLog.replaceChildren();
   for (const m of A.chat) addBubble(m.role, m.text);
   if (ctx.S.aiOpen) refresh();
@@ -299,6 +362,166 @@ async function pageLines(p) {
     const text = l.parts.map((q) => q.str).join(' ').replace(/\s+/g, ' ').trim();
     return located ? `@(${Math.round((l.parts[0].x / vp.width) * 100)},${Math.round((l.y / vp.height) * 100)}) ${text}` : text;
   }).join('\n');
+}
+
+// ── 슬라이드 위 표시 ──
+// 보이는 그림(돌린 뒤) 좌표 0~1 → 쪽 좌표 0~1
+function toPage(u, v, rot) {
+  if (rot === 90) return [v, 1 - u];
+  if (rot === 180) return [1 - u, 1 - v];
+  if (rot === 270) return [1 - v, u];
+  return [u, v];
+}
+function rectToPage(r, rot) {
+  const [x0, y0] = toPage(r.x, r.y, rot), [x1, y1] = toPage(r.x + r.w, r.y + r.h, rot);
+  return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+}
+const squash = (s) => s.replace(/\s+/g, '').toLowerCase();
+const charW = (c) => (c.charCodeAt(0) < 0x2e80 ? NARROW_CHAR : 1);
+
+// 쪽의 글자를 줄로: 글자마다 가로 자리(쪽 폭 대비 0~1). PDF 글자가 없으면 글자 인식 결과
+async function pageChars(p) {
+  const page = await ctx.getPage(p);
+  const vp = page.getViewport({ scale: 1 });
+  const tc = await page.getTextContent();
+  const runs = [];
+  for (const it of tc.items) {
+    if (!it.str?.trim()) continue;
+    const t = ctx.pdfjs.Util.transform(vp.transform, it.transform);
+    const size = Math.hypot(t[2], t[3]) || 10;
+    runs.push({ x: t[4], y: t[5] - size, w: it.width, h: size, str: it.str });
+  }
+  if (!runs.length) for (const l of ctx.ocrLines(p) || []) runs.push({ x: l.x - l.w / 2, y: l.y - l.h / 2, w: l.w, h: l.h, str: l.t });
+  runs.sort((a, b) => a.y - b.y || a.x - b.x);
+  const lines = [];
+  for (const r of runs) {
+    const last = lines[lines.length - 1];
+    if (last && Math.abs(last.y - r.y) < r.h * LINE_GAP) last.runs.push(r);
+    else lines.push({ y: r.y, runs: [r] });
+  }
+  return lines.map((l) => {
+    l.runs.sort((a, b) => a.x - b.x);
+    const chars = [];
+    for (const r of l.runs) {
+      const total = [...r.str].reduce((s, c) => s + charW(c), 0) || 1;
+      let at = 0;
+      for (const c of r.str) {
+        const cw = charW(c);
+        if (c.trim()) chars.push({ c: c.toLowerCase(), x0: (r.x + (r.w * at) / total) / vp.width, x1: (r.x + (r.w * (at + cw)) / total) / vp.width, y0: r.y / vp.height, y1: (r.y + r.h) / vp.height });
+        at += cw;
+      }
+    }
+    return chars;
+  });
+}
+
+// 글자를 찾아 그 자리(쪽 좌표 0~1). 여럿이면 hint 에 가까운 것
+function locate(lines, find, hint) {
+  const q = squash(find);
+  if (!q) return null;
+  let best = null;
+  for (const chars of lines) {
+    const s = chars.map((c) => c.c).join('');
+    for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + 1)) {
+      const part = chars.slice(i, i + q.length);
+      const x0 = Math.min(...part.map((c) => c.x0)), x1 = Math.max(...part.map((c) => c.x1));
+      const y0 = Math.min(...part.map((c) => c.y0)), y1 = Math.max(...part.map((c) => c.y1));
+      const pad = (y1 - y0) * FIND_PAD;
+      const r = { x: x0 - pad / 2, y: y0 - pad, w: x1 - x0 + pad, h: y1 - y0 + pad * 2 };
+      const d = hint ? Math.hypot(r.x + r.w / 2 - (hint.x + hint.w / 2), r.y + r.h / 2 - (hint.y + hint.h / 2)) : 0;
+      if (!best || d < best.d) best = { r, d };
+      if (!hint) return r;
+    }
+  }
+  return best?.r || null;
+}
+
+const pct = (v) => (Number.isFinite(+v) ? +v / 100 : null);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+// 모델이 보낸 표시를 쪽 좌표로 바꿔 담는다. 돌려주는 글은 모델에게 가는 결과
+async function applyMarks(p, raw) {
+  const rot = ctx.rotOf(p);
+  const lines = await pageChars(p);
+  const out = [], report = [];
+  for (const [i, m] of (Array.isArray(raw) ? raw : []).slice(0, MARKS_MAX).entries()) {
+    const tag = `${i + 1}번째(${m.kind}${m.n ? ' n=' + m.n : ''})`;
+    const color = MARK_COLORS.includes(m.color) ? m.color : m.kind === 'note' ? 'blue' : 'yellow';
+    const n = Number.isInteger(m.n) && m.n > 0 && m.n < 100 ? m.n : null;
+    const x = pct(m.x), y = pct(m.y), w = pct(m.w), hh = pct(m.h);
+    if (m.kind === 'note') {
+      const text = String(m.text || '').trim().slice(0, 600);
+      if (!text) { report.push(`${tag}: 글이 없어 뺐습니다`); continue; }
+      const inside = rot === 0 && x != null && y != null && x >= 0 && x < 0.97 && y >= 0 && y < 0.97;
+      if (inside) {
+        const nw = Math.min(clamp01(w ?? NOTE_W) || NOTE_W, 1 - x);
+        out.push({ kind: 'note', text, n, color, x, y, w: nw });
+        report.push(`${tag}: 슬라이드 안에 적음`);
+      } else {
+        out.push({ kind: 'note', text, n, color });
+        report.push(`${tag}: 바깥 여백에 적음`);
+      }
+      continue;
+    }
+    if (m.kind !== 'highlight' && m.kind !== 'box') { report.push(`${tag}: 모르는 종류라 뺐습니다`); continue; }
+    const hint = x != null && y != null && w != null && hh != null ? rectToPage({ x, y, w, h: hh }, rot) : null;
+    const found = m.find ? locate(lines, String(m.find), hint) : null;
+    const r = found || hint;
+    if (!r) { report.push(`${tag}: 「${m.find || ''}」을 슬라이드 글자에서 찾지 못했고 좌표도 없어 뺐습니다`); continue; }
+    const rx = clamp01(r.x), ry = clamp01(r.y);
+    out.push({ kind: m.kind, n, color, x: rx, y: ry, w: Math.min(r.w, 1 - rx), h: Math.min(r.h, 1 - ry) });
+    report.push(found ? `${tag}: 글자 자리에 맞춤` : m.find ? `${tag}: 「${m.find}」을 글자에서 찾지 못해 준 좌표에 표시` : `${tag}: 준 좌표에 표시`);
+  }
+  if (out.length) A.marks[p] = out; else delete A.marks[p];
+  saveSoon();
+  if (p === ctx.S.p) drawMarks(true);
+  return { count: out.length, report: report.join('\n') };
+}
+
+function clearMarks(p) {
+  if (p) delete A.marks[p]; else A.marks = {};
+  saveSoon();
+  drawMarks();
+  for (const b of el.aiLog.querySelectorAll('[data-clear]')) if (!A.marks[+b.dataset.clear]) b.remove();
+}
+
+function badgeEl(n) { return h('i', 'am-n', n); }
+
+// 지금 쪽의 표시를 그린다. fresh = 막 받은 표시라 하나씩 나타냄
+function drawMarks(fresh) {
+  const p = ctx.S.p;
+  const list = (ctx.S.pdf && A.marks[p]) || [];
+  el.marks.replaceChildren();
+  el.sideList.replaceChildren();
+  el.marks.classList.toggle('fresh', !!fresh);
+  el.side.classList.toggle('fresh', !!fresh);
+  let side = 0;
+  list.forEach((m, i) => {
+    const d = h('div', `am am-${m.kind} c-${m.color}`);
+    d.style.setProperty('--d', i * MARK_STEP_MS + 'ms');
+    if (m.kind === 'note' && m.x == null) {
+      d.className = `sn c-${m.color}`;
+      if (m.n) d.append(badgeEl(m.n));
+      d.append(h('p', null, m.text));
+      el.sideList.append(d);
+      side++;
+      return;
+    }
+    d.style.left = m.x * 100 + '%';
+    d.style.top = m.y * 100 + '%';
+    d.style.width = m.w * 100 + '%';
+    if (m.kind === 'note') d.append(h('p', null, m.text));
+    else d.style.height = m.h * 100 + '%';
+    if (m.n) d.append(badgeEl(m.n));
+    el.marks.append(d);
+  });
+  const sideW = side ? SIDE_W : 0;
+  if ((ctx.S.sideW || 0) !== sideW) {
+    ctx.S.sideW = sideW;
+    document.body.classList.toggle('ai-side', !!sideW);
+    ctx.relayout();
+  }
+  if (el.aiMarksClear) paintStatus();
 }
 
 // ── 문서화 ──
@@ -460,7 +683,7 @@ async function ask() {
   for (let round = 0; round <= TOOL_ROUNDS; round++) {
     const r = await call({
       model: prefs.answer, max_tokens: ANSWER_MAX_TOKENS, system: systemBlocks(), messages,
-      tools: [VIEW_TOOL], cache_control: { type: 'ephemeral' },
+      tools: [VIEW_TOOL, ANNOTATE_TOOL], cache_control: { type: 'ephemeral' },
     }, onText);
     if (r.error) { error = r.error; break; }
     if (r.stop_reason !== 'tool_use' || round === TOOL_ROUNDS) break;
@@ -469,6 +692,20 @@ async function ask() {
     for (const b of r.content.filter((c) => c.type === 'tool_use')) {
       const tp = Math.round(b.input?.page);
       if (!(tp >= 1 && tp <= nPages())) { results.push({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: `쪽 번호는 1~${nPages()} 입니다.` }); continue; }
+      if (b.name === 'annotate') {
+        const done = await applyMarks(tp, b.input?.marks);
+        if (done.count) {
+          const note = addNote('');
+          const go = h('button', 'pg', `${tp}쪽`);
+          go.dataset.page = tp;
+          const clr = h('button', 'clr', '지우기');
+          clr.dataset.clear = tp;
+          note.append(go, `에 표시 ${done.count}개를 그렸어요 `, clr);
+          bubble.before(note);
+        }
+        results.push({ type: 'tool_result', tool_use_id: b.id, content: done.count ? `${tp}쪽에 표시 ${done.count}개를 그렸습니다.\n${done.report}` : `그린 표시가 없습니다.\n${done.report}` });
+        continue;
+      }
       const note = addNote(`${tp}쪽 슬라이드를 다시 보는 중이에요`);
       bubble.before(note);
       results.push({ type: 'tool_result', tool_use_id: b.id, content: [await pageImage(tp), { type: 'text', text: `${tp}쪽 원본 그림입니다.` }] });
@@ -503,7 +740,7 @@ export function initAI(context) {
   offEvent = host.on('ai-event', (ev) => streams.get(ev.id)?.(ev.text));
   window.addEventListener('pagehide', () => { stopAll(); offEvent?.(); });
   window.addEventListener('nk:doc', onDoc);
-  window.addEventListener('nk:page', () => { if (ctx.S.aiOpen && !el.aiScope.hidden) refresh(); });
+  window.addEventListener('nk:page', () => { drawMarks(); if (ctx.S.aiOpen && !el.aiScope.hidden) refresh(); });
   if (ctx.S.pdf) onDoc();
-  return { toggle, state: A, run, readPages, ask, el };
+  return { toggle, state: A, run, readPages, ask, el, applyMarks, clearMarks };
 }

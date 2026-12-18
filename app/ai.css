@@ -1,5 +1,41 @@
 /* 넘김 — AI에게 묻기 판. 값은 tokens.css */
 body.ai-on:not(.empty) #stage { right: var(--ai-w); }
+body.ai-side:not(.empty) #stage { right: var(--side-w); }
+body.ai-side.ai-on:not(.empty) #stage { right: calc(var(--ai-w) + var(--side-w)); }
+
+/* 슬라이드 위 표시 */
+#aiMarks { position: absolute; inset: 0; pointer-events: none; --c: #ffd60a; }
+.c-yellow { --c: #ffd60a; } .c-green { --c: #30d158; } .c-pink { --c: #ff6482; } .c-blue { --c: #3f8cff; }
+.am { position: absolute; box-sizing: border-box; }
+.am-highlight::before { content: ""; position: absolute; inset: 0; background: var(--c); mix-blend-mode: multiply; opacity: 0.5; border-radius: calc(var(--s) * 1.5px); }
+.am-box { border: calc(var(--s) * 1.6px) solid var(--c); border-radius: calc(var(--s) * 3px); }
+.am-note { padding: calc(var(--s) * 3px) calc(var(--s) * 5px); border-left: calc(var(--s) * 2px) solid var(--c); background: rgba(255, 255, 255, 0.9); color: #14315f; font-size: max(10px, calc(var(--s) * 10.5px)); line-height: 1.4; border-radius: 0 calc(var(--s) * 3px) calc(var(--s) * 3px) 0; }
+.am-note p, .sn p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.am-n { position: absolute; left: 0; top: 0; translate: -55% -55%; min-width: 1.5em; height: 1.5em; padding: 0 0.3em; box-sizing: border-box; border-radius: 0.75em; background: var(--c); color: #111; font: 700 max(10px, calc(var(--s) * 8px)) / 1.5em "Pretendard Variable", sans-serif; text-align: center; font-style: normal; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.fresh .am, .fresh .sn { animation: am-in 260ms var(--ease) var(--d, 0ms) backwards; }
+.fresh .am-highlight { animation-name: am-wipe; }
+@keyframes am-in { from { opacity: 0; scale: 0.96; } }
+@keyframes am-wipe { from { clip-path: inset(-60% 100% -60% -20%); } to { clip-path: inset(-60% -20% -60% -20%); } }
+
+#aiSide {
+  position: fixed; right: 0; top: 0; bottom: 0; width: var(--side-w); z-index: var(--z-rail);
+  display: none; flex-direction: column; border-left: 1px solid var(--glass-edge); background: #17171a;
+  -webkit-user-select: text; user-select: text;
+}
+body.ai-side:not(.empty) #aiSide { display: flex; }
+body.ai-on #aiSide { right: var(--ai-w); }
+body.bar-on #aiSide { top: var(--bar-h); }
+#aiSide header { display: flex; align-items: center; height: 40px; padding: 0 4px 0 14px; flex: none; color: var(--fg-2); font-size: 12px; -webkit-user-select: none; user-select: none; }
+#aiSide header b { flex: 1; font-weight: 600; }
+#aiSideList { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.sn { position: relative; padding: 9px 11px 9px 12px; border-left: 2px solid var(--c); border-radius: 0 var(--r-s) var(--r-s) 0; background: rgba(255, 255, 255, 0.06); font-size: 13px; line-height: 1.55; }
+.sn .am-n { position: static; display: inline-block; translate: none; margin: 0 0 5px; font-size: 11px; box-shadow: none; }
+.note2 .pg, .note2 .clr { all: unset; cursor: pointer; }
+.note2 .pg { color: #6cb6ff; }
+.note2 .clr { margin-left: 4px; padding: 1px 7px; border-radius: 9px; background: var(--hover); color: var(--fg); }
+.note2 .clr:hover { background: var(--press); }
+.note2 .pg:focus-visible, .note2 .clr:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body.no-anim .fresh .am, body.no-anim .fresh .sn { animation: none; }
 
 #ai {
   position: fixed; right: 0; top: 0; bottom: 0; width: var(--ai-w); z-index: var(--z-rail);
@@ -78,5 +114,5 @@ body.no-anim #ai { transition-duration: 1ms; }
 #aiSend { border-radius: 50%; background: var(--accent); color: #fff; flex: none; }
 #aiSend:hover { background: var(--accent); filter: brightness(1.1); }
 #aiSend.stop { background: var(--press); }
-@media (prefers-reduced-motion: reduce) { #ai { transition-duration: 1ms; } .msg.wait::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fresh .am, .fresh .sn { animation: none; } #ai { transition-duration: 1ms; } .msg.wait::after { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { #ai::before { background: #1c1c1f; -webkit-backdrop-filter: none; backdrop-filter: none; } }
