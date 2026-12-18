@@ -10,11 +10,19 @@ contextBridge.exposeInMainWorld('host', {
   docSet: (p, data) => ipcRenderer.invoke('doc-set', p, data),
   ocrGet: (p) => ipcRenderer.invoke('ocr-get', p),
   ocrSet: (p, data) => ipcRenderer.invoke('ocr-set', p, data),
+  aiKey: (action, value) => ipcRenderer.invoke('ai-key', action, value),
+  aiCall: (id, body) => ipcRenderer.invoke('ai-call', id, body),
+  aiAbort: (id) => ipcRenderer.invoke('ai-abort', id),
+  aiDocGet: (p) => ipcRenderer.invoke('ai-doc-get', p),
+  aiDocSet: (p, data) => ipcRenderer.invoke('ai-doc-set', p, data),
   saveMarked: (p, payload) => ipcRenderer.invoke('save-marked', p, payload),
   win: (action, arg) => ipcRenderer.invoke('win', action, arg),
   pathOf: (file) => webUtils.getPathForFile(file),
+  // 돌려주는 함수를 부르면 그만 듣는다
   on: (ch, fn) => {
-    if (ch !== 'fullscreen' && ch !== 'maximized' && ch !== 'open-file') return;
-    ipcRenderer.on(ch, (_e, v) => fn(v));
+    if (!['fullscreen', 'maximized', 'open-file', 'ai-event'].includes(ch)) return () => {};
+    const h = (_e, v) => fn(v);
+    ipcRenderer.on(ch, h);
+    return () => ipcRenderer.removeListener(ch, h);
   },
 });

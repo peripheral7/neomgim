@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../node_modules/pdfjs-dist/web/pdf_viewer.css">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ai.css">
 </head>
 <body class="bar-on empty fit">
 
@@ -106,6 +107,18 @@
     <button class="tb" id="ocrAll">모든 쪽 읽기</button>
   </div>
   <div class="row"><button class="tb" id="ocrCopy">이 쪽 글자 복사</button></div>
+</div>
+
+<div class="pop" id="printPop" hidden>
+  <div class="row"><b>인쇄할 쪽</b></div>
+  <div class="row">
+    <button class="tb" id="printOneBtn">이 쪽</button>
+    <button class="tb" id="printAllBtn">전체</button>
+  </div>
+  <div class="row">
+    <input id="printRange" class="txt" placeholder="1-5, 8" aria-label="인쇄할 쪽 범위">
+    <button class="tb" id="printGo">인쇄</button>
+  </div>
 </div>
 
 <div class="pop" id="setPop" hidden>

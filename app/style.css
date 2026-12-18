@@ -129,6 +129,7 @@ body.empty .grp.doc { display: none; }
 #fname { flex: 0 1 auto; min-width: 0; }
 @media (max-width: 1150px) { #dragGap { min-width: 72px; } #bZoomOut, #bZoomIn { display: none; } }
 @media (max-width: 1010px) { #bRot, #bPrint, [data-tool="laser"], [data-tool="erase"] { display: none; } }
+@media (max-width: 960px) { #bRail, #bSet { display: none; } }
 @media (max-width: 880px) { #bOcr, #bSave, #bTilt, [data-tool="note"] { display: none; } }
 #fname { max-width: 22vw; /* 남는 폭만큼 */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; color: var(--fg-2); -webkit-app-region: drag; }
 .ib, .tb {
@@ -185,12 +186,12 @@ body.embed .win, body.embed #fname { display: none; } /* 탭 줄이 창 단추 �
 .chk input { accent-color: var(--accent); }
 .pop .tb { background: var(--hover); }
 .pop .tb:hover { background: var(--press); }
-#findIn, #noteText {
+#findIn, #noteText, .txt {
   flex: 1; border-radius: var(--r-s); border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.3);
   padding: 7px 10px; outline: none; -webkit-user-select: text; user-select: text;
 }
 #findIn { min-width: 180px; }
-#findIn:focus, #noteText:focus { border-color: var(--accent); }
+#findIn:focus, #noteText:focus, .txt:focus { border-color: var(--accent); }
 #noteText { width: 280px; height: 120px; resize: none; line-height: 1.5; }
 
 /* ── 처음 화면 ── */

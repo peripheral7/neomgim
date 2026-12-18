@@ -1,6 +1,7 @@
 // 넘김 — 화면 동작
 import * as pdfjs from '../node_modules/pdfjs-dist/build/pdf.min.mjs';
 
+import { initAI, AI_W } from './ai.js';
 import Tesseract from '../node_modules/tesseract.js/dist/tesseract.esm.min.js';
 
 const NM = new URL('../node_modules/', import.meta.url).href;
@@ -55,7 +56,7 @@ const OCR_PX = 2600; // 긴 변
 const OCR_MIN_CONF = 50;
 const OCR_FONT = 0.82; // 줄 높이 대비 글자
 const NATIVE_TEXT_MIN = 20; // 이만큼 글자가 있으면 건너뜀
-const POPS = ['tiltPop', 'findPop', 'ocrPop', 'setPop'];
+const POPS = ['tiltPop', 'findPop', 'ocrPop', 'setPop', 'printPop'];
 const COLORS = {
   hl: ['#ffd60a', '#32d74b', '#64d2ff', '#ff9f0a', '#ff6482'],
   pen: ['#ff453a', '#0a84ff', '#30d158', '#1c1c1e', '#ffffff'],
@@ -123,7 +124,7 @@ const S = {
   pdf: null, path: null, name: '', n: 0, p: 1, z: 1,
   rotAll: 0, rotPage: {}, tiltAll: 0, tiltPage: {}, annots: {},
   tool: null, color: { hl: COLORS.hl[0], pen: COLORS.pen[0] },
-  fs: false, railPin: false, noAnim: false, turn: TURN_DEFAULT, railHover: false, barHover: false, barHold: 0,
+  aiOpen: false, fs: false, railPin: false, noAnim: false, turn: TURN_DEFAULT, railHover: false, barHover: false, barHold: 0,
 };
 let cur = null; // 지금 보이는 쪽 {p, page, vp, g, s}
 let showTok = 0;
@@ -156,7 +157,7 @@ function geom(vp, p) {
 // 창 모드: 막대가 늘 떠 있어 그 아래에 맞춤
 const stageH = () => window.innerHeight - (S.fs ? 0 : BAR_H);
 // 목록 고정: 목록 옆 영역에 맞춤
-const stageW = () => window.innerWidth - (S.railPin && S.pdf ? RAIL_W : 0);
+const stageW = () => window.innerWidth - (S.railPin && S.pdf ? RAIL_W : 0) - (S.aiOpen && S.pdf ? AI_W : 0);
 const fitScale = (g) => Math.min(stageW() / g.bw, stageH() / g.bh);
 
 // ── 그리기 ──
@@ -237,6 +238,7 @@ async function show(p, dir = 0) {
     closeNote();
     drawText();
     drawInk();
+    window.dispatchEvent(new CustomEvent('nk:page'));
     if (dir && !S.noAnim && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const frames = TURNS[S.turn]?.(dir);
       if (frames) pageEl.animate(frames, { duration: TURN_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
@@ -651,7 +653,7 @@ function chrome() {
   const sc = Math.min((W - rw) / W, (H - bh) / H);
   stage.style.setProperty('--sc', sc);
   stage.style.setProperty('--tx', rw / 2 + 'px');
-  body.style.setProperty('--slide-cx', (railOn ? RAIL_W : 0) / 2 + 'px'); // 슬라이드 가운데
+  body.style.setProperty('--slide-cx', ((railOn ? RAIL_W : 0) - (S.aiOpen && S.pdf ? AI_W : 0)) / 2 + 'px'); // 슬라이드 가운데
   stage.style.setProperty('--ty', bh / 2 + 'px');
 }
 function holdBar(ms = 0) {
@@ -860,6 +862,7 @@ async function openPath(p) {
   find.native.clear();
   S.pdf?.loadingTask?.destroy();
   pages.clear(); canvases.clear(); find.texts.clear(); history.length = 0;
+  clearPrintCache();
   cur = null;
   closePops(); closeNote();
   Object.assign(S, {
@@ -879,6 +882,7 @@ async function openPath(p) {
   await show(clamp(saved.page || 1, 1, S.n));
   buildThumbs();
   holdBar(2600);
+  window.dispatchEvent(new CustomEvent('nk:doc'));
 }
 // 탭 안에서 문서가 이미 열려 있으면 새 탭으로
 function openOrTab(p) {
@@ -954,24 +958,51 @@ async function composePage(p, k, withInk) {
   return { canvas: out, g };
 }
 
-async function printAll() {
-  if (!S.pdf) return;
+// 만든 인쇄 그림은 표시가 그대로면 다시 쓴다
+const printCache = new Map(); // p → {key, url, size}
+const printKey = (p) => JSON.stringify([S.annots[p] || [], rotOf(p), tiltOf(p)]);
+function clearPrintCache() {
+  for (const c of printCache.values()) URL.revokeObjectURL(c.url);
+  printCache.clear();
+}
+
+// "1-5, 8" → [1,2,3,4,5,8]. 틀리면 null
+function parseRange(text) {
+  const out = new Set();
+  for (const part of text.split(/[,\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:\s*[-~]\s*(\d+))?$/);
+    if (!m) return null;
+    const from = +m[1], to = m[2] ? +m[2] : from;
+    if (from < 1 || to > S.n || from > to) return null;
+    for (let p = from; p <= to; p++) out.add(p);
+  }
+  return out.size ? [...out].sort((x, y) => x - y) : null;
+}
+
+let printing = false;
+async function printPages(list) {
+  if (!S.pdf || printing || !list?.length) return;
+  printing = true;
   const holder = $('print');
-  const urls = [];
-  let size = null;
   try {
-    for (let p = 1; p <= S.n; p++) {
-      toast(`인쇄할 쪽을 만드는 중이에요 ${p} / ${S.n}`, 0);
-      const { canvas: out, g } = await composePage(p, PRINT_SCALE, true);
-      size ||= [g.bw, g.bh];
-      const blob = await new Promise((res) => out.toBlob(res, 'image/jpeg', 0.92));
-      const url = URL.createObjectURL(blob);
-      urls.push(url);
+    let made = 0;
+    for (const p of list) {
+      const key = printKey(p);
+      let c = printCache.get(p);
+      if (!c || c.key !== key) {
+        if (c) URL.revokeObjectURL(c.url);
+        toast(`인쇄할 쪽을 만드는 중이에요 ${++made} / ${list.length}`, 0);
+        const { canvas: out, g } = await composePage(p, PRINT_SCALE, true);
+        const blob = await new Promise((res) => out.toBlob(res, 'image/jpeg', 0.92));
+        c = { key, url: URL.createObjectURL(blob), size: [g.bw, g.bh] };
+        printCache.set(p, c);
+      }
       const img = new Image();
-      img.src = url;
+      img.src = c.url;
       await img.decode();
       holder.append(img);
     }
+    const size = printCache.get(list[0]).size;
     const st = document.createElement('style');
     st.textContent = `@page { size: ${size[0]}pt ${size[1]}pt; margin: 0; }`;
     holder.append(st);
@@ -983,9 +1014,28 @@ async function printAll() {
     toast('인쇄할 쪽을 만들지 못했어요');
   } finally {
     holder.replaceChildren();
-    urls.forEach((u) => URL.revokeObjectURL(u));
+    printing = false;
   }
 }
+
+function openPrint() {
+  if (!S.pdf) return;
+  if ($('printPop').hidden) openPop('printPop', $('bPrint'));
+  $('printAllBtn').textContent = `전체 ${S.n}쪽`;
+  $('printOneBtn').textContent = `이 쪽(${S.p}쪽)`;
+  $('printRange').value = '';
+  $('printRange').focus();
+}
+function printFromRange() {
+  const list = parseRange($('printRange').value);
+  if (!list) { toast(`쪽 번호를 1-5, 8 처럼 적어 주세요 (1~${S.n})`); return; }
+  closePops();
+  printPages(list);
+}
+$('printOneBtn').addEventListener('click', () => { const p = S.p; closePops(); printPages([p]); });
+$('printAllBtn').addEventListener('click', () => { closePops(); printPages(Array.from({ length: S.n }, (_, i) => i + 1)); });
+$('printGo').addEventListener('click', printFromRange);
+$('printRange').addEventListener('keydown', (e) => { if (e.key === 'Enter') printFromRange(); e.stopPropagation(); if (e.key === 'Escape') closePops(); });
 
 // ── 글자 인식 ──
 const ocr = { data: {}, worker: null, busy: false, stop: false, saveT: 0 };
@@ -1144,7 +1194,7 @@ $('zoomIn').addEventListener('keydown', (e) => {
 });
 $('zoomIn').addEventListener('focus', (e) => { e.target.value = Math.round(S.z * 100); e.target.select(); });
 $('zoomIn').addEventListener('blur', (e) => { e.target.value = Math.round(S.z * 100) + '%'; });
-$('bPrint').addEventListener('click', printAll);
+$('bPrint').addEventListener('click', () => { if ($('printPop').hidden) openPrint(); else closePops(); });
 $('bFs').addEventListener('click', () => host.win('fullscreen'));
 $('wMin').addEventListener('click', () => host.win('min'));
 $('wMax').addEventListener('click', () => host.win('max'));
@@ -1221,7 +1271,7 @@ window.addEventListener('keydown', (e) => {
     else if (EMBED && c === 'w') { e.preventDefault(); tellShell({ type: 'key', key: 'close' }); }
     else if (EMBED && c === 't') { e.preventDefault(); tellShell({ type: 'key', key: 'new' }); }
     else if (c === 'f' && S.pdf) { e.preventDefault(); openFind(); }
-    else if (c === 'p' && S.pdf) { e.preventDefault(); printAll(); }
+    else if (c === 'p' && S.pdf) { e.preventDefault(); openPrint(); }
     else if (c === 's' && S.pdf) { e.preventDefault(); saveMarked(); }
     else if (c === 'z' && !inField) { e.preventDefault(); undo(); }
     else if (k === '0') { e.preventDefault(); setZoom(1); }
@@ -1261,7 +1311,7 @@ window.addEventListener('keydown', (e) => {
     f: () => host.win('fullscreen'), r: () => rotate(e.shiftKey ? -90 : 90),
     g: () => { if (openPop('tiltPop', $('bTilt'))) syncTilt(); },
     h: () => setTool('hl'), p: () => setTool('pen'), m: () => setTool('note'), e: () => setTool('erase'), l: () => setTool('laser'),
-    t: togglePin, o: () => openPop('ocrPop', $('bOcr')), b: () => { $('black').hidden = !$('black').hidden; },
+    a: () => ai.toggle(), t: togglePin, o: () => openPop('ocrPop', $('bOcr')), b: () => { $('black').hidden = !$('black').hidden; },
   };
   const fn = map[k] || map[k.toLowerCase()];
   if (fn) { e.preventDefault(); fn(); }
@@ -1271,6 +1321,7 @@ $('black').addEventListener('click', () => { $('black').hidden = true; });
 window.addEventListener('resize', () => { chrome(); refit(); });
 
 // ── 시작 ──
+const ai = initAI({ S, host, pdfjs, getPage, composePage, show, toast, rotOf, relayout: () => { chrome(); refit(); } });
 loadPrefs();
 applyPrefs();
 loadRecent();
@@ -1279,4 +1330,4 @@ if (EMBED) {
   const first = new URLSearchParams(location.search).get('file');
   if (first) openPath(first);
 } else host.initialFile().then((p) => p && openPath(p));
-window.__nk = { S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow }; // 확인용
+window.__nk = { S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow, ai, printPages, parseRange }; // 확인용

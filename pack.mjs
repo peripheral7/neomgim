@@ -43,7 +43,7 @@ const args = [path.join(out, EXE),
   '--set-file-version', pkg.version, '--set-product-version', pkg.version];
 if (fs.existsSync(ico)) args.push('--set-icon', ico);
 if (!appOnly) execFileSync(rcedit, args, { stdio: 'inherit' });
-for (const f of ['install.cmd', 'install.ps1']) fs.copyFileSync(path.join(root, 'build', f), path.join(out, f));
+for (const f of ['install.cmd', 'install.ps1', 'printer.ps1']) fs.copyFileSync(path.join(root, 'build', f), path.join(out, f));
 console.log('묶음:', path.join(out, EXE));
 
 if (process.argv.includes('--zip')) {

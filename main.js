@@ -1,5 +1,5 @@
 // 넘김 — 메인 프로세스
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -18,6 +18,7 @@ const userDir = () => app.getPath('userData');
 const docsDir = () => path.join(userDir(), 'docs');
 const recentFile = () => path.join(userDir(), 'recent.json');
 const hashOf = (p) => crypto.createHash('sha1').update(path.resolve(p).toLowerCase()).digest('hex');
+const aiFile = (p) => path.join(docsDir(), hashOf(p) + '.ai.json');
 const ocrFile = (p) => path.join(docsDir(), hashOf(p) + '.ocr.json');
 const docFile = (p) =>
   path.join(docsDir(), crypto.createHash('sha1').update(path.resolve(p).toLowerCase()).digest('hex') + '.json');
@@ -81,6 +82,135 @@ async function markPdf(bytes, payload) {
     if (it.rot) page.setRotation(degrees((page.getRotation().angle + it.rot) % 360));
   }
   return doc.save();
+}
+
+// ── AI(Claude API): 키는 여기서만 다루고 화면에는 주지 않는다 ──
+const AI_BASE = (!app.isPackaged && process.env.NK_AI_BASE) || 'https://api.anthropic.com'; // 시험 때만 바꿈
+const AI_VERSION = '2026-10-21';
+const AI_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'];
+const AI_MAX_TOKENS_CAP = 16000;
+const aiKeyFile = () => path.join(userDir(), 'ai-key.bin');
+const aiRuns = new Map(); // id → AbortController
+
+async function aiKeyRead() {
+  try {
+    const buf = await fsp.readFile(aiKeyFile());
+    return safeStorage.decryptStringAsync ? (await safeStorage.decryptStringAsync(buf)).result ?? null : safeStorage.decryptString(buf);
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('ai key', e.message);
+    return null;
+  }
+}
+const AI_ERRORS = { 400: '요청을 보내지 못했어요', 401: 'API 키가 맞지 않아요', 403: '이 키로는 쓸 수 없어요', 404: '모델을 찾지 못했어요', 413: '보낸 내용이 너무 커요', 429: '요청이 많아요. 잠시 뒤 다시 해 주세요', 529: 'Claude 서버가 바빠요. 잠시 뒤 다시 해 주세요' };
+
+// 스트림을 읽어 글자는 바로 화면에 보내고, 끝나면 전체 블록을 돌려준다
+async function aiCall(sender, id, body) {
+  const key = await aiKeyRead();
+  if (!key) return { error: { status: 401, message: 'API 키를 먼저 넣어 주세요' } };
+  if (!body || !AI_MODELS.includes(body.model) || !Array.isArray(body.messages)) return { error: { status: 400, message: AI_ERRORS[400] } };
+  const ctl = new AbortController();
+  aiRuns.set(id, ctl);
+  try {
+    const res = await fetch(AI_BASE + '/v1/messages', {
+      method: 'POST',
+      signal: ctl.signal,
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': AI_VERSION },
+      body: JSON.stringify({ ...body, max_tokens: Math.min(body.max_tokens || 1024, AI_MAX_TOKENS_CAP), stream: true }),
+    });
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.json())?.error?.message || ''; } catch { /* 본문 없음 */ }
+      return { error: { status: res.status, message: AI_ERRORS[res.status] || (res.status >= 500 ? AI_ERRORS[529] : AI_ERRORS[400]), detail } };
+    }
+    const blocks = [];
+    const partial = {}; // index → tool 입력 조각
+    let stop = null, usage = {};
+    const onEvent = (ev) => {
+      if (ev.type === 'message_start') usage = { ...ev.message?.usage };
+      else if (ev.type === 'content_block_start') {
+        blocks[ev.index] = { ...ev.content_block };
+        if (ev.content_block.type === 'tool_use') partial[ev.index] = '';
+      } else if (ev.type === 'content_block_delta') {
+        const b = blocks[ev.index], d = ev.delta;
+        if (!b) return;
+        if (d.type === 'text_delta') {
+          b.text = (b.text || '') + d.text;
+          if (!sender.isDestroyed()) sender.send('ai-event', { id, text: d.text });
+        } else if (d.type === 'input_json_delta') partial[ev.index] += d.partial_json;
+        else if (d.type === 'thinking_delta') b.thinking = (b.thinking || '') + d.thinking;
+        else if (d.type === 'signature_delta') b.signature = (b.signature || '') + d.signature;
+      } else if (ev.type === 'content_block_stop') {
+        if (ev.index in partial) {
+          try { blocks[ev.index].input = JSON.parse(partial[ev.index] || '{}'); } catch { blocks[ev.index].input = {}; }
+        }
+      } else if (ev.type === 'message_delta') {
+        stop = ev.delta?.stop_reason || stop;
+        usage = { ...usage, ...ev.usage };
+      } else if (ev.type === 'error') throw Object.assign(new Error(ev.error?.message || 'stream error'), { ai: true });
+    };
+    const dec = new TextDecoder();
+    let buf = '';
+    for await (const chunk of res.body) {
+      buf += dec.decode(chunk, { stream: true });
+      let at;
+      while ((at = buf.indexOf('\n\n')) >= 0) {
+        const raw = buf.slice(0, at);
+        buf = buf.slice(at + 2);
+        const data = raw.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('');
+        if (data) onEvent(JSON.parse(data));
+      }
+    }
+    return { content: blocks.filter(Boolean), stop_reason: stop, usage };
+  } catch (e) {
+    if (e.name === 'AbortError') return { error: { status: 0, message: '멈췄어요', aborted: true } };
+    console.error('ai call', e.message);
+    return { error: { status: e.ai ? 529 : -1, message: e.ai ? AI_ERRORS[529] : '인터넷 연결을 확인해 주세요', detail: e.message } };
+  } finally {
+    aiRuns.delete(id);
+  }
+}
+
+// 「넘김」 프린터(build/printer.ps1)가 쓰는 파일을 지켜보다 탭으로 연다
+const PRINT_DIR = path.join(process.env.LOCALAPPDATA || userDirSafe(), 'Neomgim', 'print');
+const PRINT_JOB = 'job.pdf';
+const PRINT_SETTLE_MS = 700;
+function userDirSafe() { return require('node:os').homedir(); }
+function openInApp(file) {
+  const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+  if (!win) { createWindow(file); return; }
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  win.webContents.send('open-file', file);
+}
+let printT = null;
+async function takePrintJob() {
+  const job = path.join(PRINT_DIR, PRINT_JOB);
+  try {
+    const a = await fsp.stat(job);
+    if (a.size < 100) return;
+    await new Promise((r) => setTimeout(r, PRINT_SETTLE_MS));
+    const b = await fsp.stat(job);
+    if (b.size !== a.size) { printT = setTimeout(takePrintJob, PRINT_SETTLE_MS); return; } // 아직 쓰는 중
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    const out = path.join(PRINT_DIR, `인쇄 ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.pdf`);
+    await fsp.rename(job, out);
+    openInApp(out);
+  } catch (e) {
+    if (e.code === 'EBUSY' || e.code === 'EPERM') printT = setTimeout(takePrintJob, PRINT_SETTLE_MS);
+    else if (e.code !== 'ENOENT') console.error('print job', e.message);
+  }
+}
+function watchPrintDir() {
+  try {
+    fs.mkdirSync(PRINT_DIR, { recursive: true });
+    fs.watch(PRINT_DIR, (_ev, name) => {
+      if (name !== PRINT_JOB) return;
+      clearTimeout(printT);
+      printT = setTimeout(takePrintJob, PRINT_SETTLE_MS);
+    });
+  } catch (e) {
+    console.error('print watch', e.message);
+  }
 }
 
 // 창마다 열 파일
@@ -175,6 +305,21 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('doc-get', (_e, p) => readJson(docFile(p), null));
     ipcMain.handle('doc-set', (_e, p, data) => writeJson(docFile(p), { ...data, path: p }));
 
+    ipcMain.handle('ai-key', async (_e, action, value) => {
+      if (action === 'set') {
+        const k = String(value || '').trim();
+        if (!k) return { has: false };
+        const enc = safeStorage.encryptStringAsync ? await safeStorage.encryptStringAsync(k) : safeStorage.encryptString(k);
+        await fsp.mkdir(userDir(), { recursive: true });
+        await fsp.writeFile(aiKeyFile(), enc);
+      } else if (action === 'clear') await fsp.rm(aiKeyFile(), { force: true });
+      return { has: !!(await aiKeyRead()) };
+    });
+    ipcMain.handle('ai-call', (e, id, body) => aiCall(e.sender, String(id), body));
+    ipcMain.handle('ai-abort', (_e, id) => { aiRuns.get(String(id))?.abort(); });
+    ipcMain.handle('ai-doc-get', (_e, p) => readJson(aiFile(p), null));
+    ipcMain.handle('ai-doc-set', (_e, p, data) => writeJson(aiFile(p), data));
+
     ipcMain.handle('ocr-get', (_e, p) => readJson(ocrFile(p), {}));
     ipcMain.handle('ocr-set', (_e, p, data) => writeJson(ocrFile(p), data));
 
@@ -202,6 +347,8 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     createWindow(fileFromArgv(process.argv));
+    watchPrintDir();
+    takePrintJob(); // 꺼져 있는 동안 인쇄한 것
   });
 
   app.on('window-all-closed', () => app.quit());
