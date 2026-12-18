@@ -54,8 +54,9 @@ function svgPath(pts) {
   }
   return d + `L${f(pts[pts.length - 2])} ${f(-pts[pts.length - 1])}`;
 }
+const AI_HL_OPACITY = 0.5, AI_BOX_WIDTH = 1.6, AI_BADGE_R = 5.5, AI_BADGE_FONT = 7;
 async function markPdf(bytes, payload) {
-  const { PDFDocument, rgb, degrees, BlendMode, LineCapStyle, PDFHexString } = require('pdf-lib');
+  const { PDFDocument, rgb, degrees, BlendMode, LineCapStyle, PDFHexString, StandardFonts } = require('pdf-lib');
   const doc = await PDFDocument.load(bytes);
   const hex = (c) => rgb(parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255);
   for (const [k, it] of Object.entries(payload.pages || {})) {
@@ -78,6 +79,36 @@ async function markPdf(bytes, payload) {
         Contents: PDFHexString.fromText(n.text),
       }));
       page.node.addAnnot(ref);
+    }
+    const ai = it.ai;
+    if (ai) {
+      const bold = ai.rects?.some((r) => r.n) ? await doc.embedFont(StandardFonts.HelveticaBold) : null;
+      for (const r of ai.rects || []) {
+        if (r.kind === 'highlight') page.drawRectangle({ x: r.x, y: r.y, width: r.w, height: r.h, color: hex(r.c), opacity: AI_HL_OPACITY, blendMode: BlendMode.Multiply });
+        else if (r.kind === 'box') page.drawRectangle({ x: r.x, y: r.y, width: r.w, height: r.h, borderColor: hex(r.c), borderWidth: AI_BOX_WIDTH });
+      }
+      for (const im of ai.images || []) page.drawImage(await doc.embedPng(Buffer.from(im.data, 'base64')), { x: im.x, y: im.y, width: im.w, height: im.h });
+      for (const r of ai.rects || []) {
+        if (!r.n) continue;
+        const label = String(r.n), tw = bold.widthOfTextAtSize(label, AI_BADGE_FONT);
+        page.drawCircle({ x: r.bx, y: r.by, size: AI_BADGE_R, color: hex(r.c) });
+        page.drawText(label, { x: r.bx - tw / 2, y: r.by - AI_BADGE_FONT * 0.36, size: AI_BADGE_FONT, font: bold, color: rgb(0.07, 0.07, 0.07) });
+      }
+      for (const n of ai.stickies || []) {
+        const ref = doc.context.register(doc.context.obj({
+          Type: 'Annot', Subtype: 'Text', Name: 'Comment', F: 4, Open: false,
+          Rect: [n.x, n.y - NOTE_SIZE, n.x + NOTE_SIZE, n.y], C: [0.25, 0.55, 1],
+          Contents: PDFHexString.fromText(n.text),
+        }));
+        page.node.addAnnot(ref);
+      }
+      if (ai.extend) { // 바깥 여백: 쪽을 오른쪽으로 넓혀 메모 띠를 붙임
+        const cb = page.getCropBox(), mb = page.getMediaBox();
+        const right = cb.x + cb.width + ai.extend.w;
+        page.drawImage(await doc.embedPng(Buffer.from(ai.extend.data, 'base64')), { x: cb.x + cb.width, y: cb.y, width: ai.extend.w, height: cb.height });
+        page.setMediaBox(mb.x, mb.y, Math.max(mb.x + mb.width, right) - mb.x, mb.height);
+        page.setCropBox(cb.x, cb.y, cb.width + ai.extend.w, cb.height);
+      }
     }
     if (it.rot) page.setRotation(degrees((page.getRotation().angle + it.rot) % 360));
   }
@@ -323,8 +354,15 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('ocr-get', (_e, p) => readJson(ocrFile(p), {}));
     ipcMain.handle('ocr-set', (_e, p, data) => writeJson(ocrFile(p), data));
 
-    ipcMain.handle('save-marked', async (e, src, payload) => {
+    ipcMain.handle('save-marked', async (e, src, payload, overwrite) => {
       if (!isPdfArg(src)) throw new Error('PDF 파일이 아니에요');
+      if (overwrite) { // 원본에 덮어쓰기: 옆에 만든 뒤 바꿔치기
+        const out = await markPdf(await fsp.readFile(src), payload);
+        const tmp = src + '.nk-tmp';
+        await fsp.writeFile(tmp, out);
+        try { await fsp.rename(tmp, src); } catch (err) { await fsp.rm(tmp, { force: true }); throw err; }
+        return { path: src, overwritten: true };
+      }
       const base = path.join(path.dirname(src), path.basename(src).replace(/\.pdf$/i, '') + '-표시.pdf');
       const r = await dialog.showSaveDialog(winOf(e), { defaultPath: base, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
       if (r.canceled || !r.filePath) return { canceled: true };

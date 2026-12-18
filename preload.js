@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('host', {
   aiAbort: (id) => ipcRenderer.invoke('ai-abort', id),
   aiDocGet: (p) => ipcRenderer.invoke('ai-doc-get', p),
   aiDocSet: (p, data) => ipcRenderer.invoke('ai-doc-set', p, data),
-  saveMarked: (p, payload) => ipcRenderer.invoke('save-marked', p, payload),
+  saveMarked: (p, payload, overwrite) => ipcRenderer.invoke('save-marked', p, payload, !!overwrite),
   win: (action, arg) => ipcRenderer.invoke('win', action, arg),
   pathOf: (file) => webUtils.getPathForFile(file),
   // 돌려주는 함수를 부르면 그만 듣는다

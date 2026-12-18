@@ -28,6 +28,10 @@ const NOTE_W = 0.3; // 슬라이드 안 메모 기본 폭(슬라이드 폭 대�
 const FIND_PAD = 0.14; // 찾은 글자 둘레 여유(글자 높이 대비)
 const NARROW_CHAR = 0.55; // 영문 · 숫자 글자 폭(한글 대비)
 const MARK_COLORS = ['yellow', 'green', 'pink', 'blue'];
+const MARK_HEX = { yellow: '#ffd60a', green: '#30d158', pink: '#ff6482', blue: '#3f8cff' }; // ai.css .c-* 와 같은 값
+const PDF_NOTE = { font: 10.5, line: 1.4, padX: 5, padY: 3, bar: 2, px: 3 }; // PDF 에 넣는 메모 그림(쪽 단위, px = 1단위당 화소)
+const PDF_SIDE = { w: 0.3, font: 11, pad: 12, gap: 10 }; // 바깥 여백 띠(폭은 쪽 폭 대비)
+const FONT = '"Pretendard Variable", "Malgun Gothic", sans-serif';
 const LINE_GAP = 0.6; // 같은 줄로 묶는 세로 차이(글자 높이 대비)
 
 const DIGEST_SYSTEM = `당신은 강의 슬라이드 한 쪽을 글 기록으로 옮깁니다. 나중에 다른 모델이 슬라이드 그림 없이 이 기록만 읽고 질문에 답하고, 슬라이드 위 위치를 가리켜 설명합니다. 그래서 내용과 위치를 빠짐없이, 군더더기 없이 적습니다.
@@ -128,7 +132,8 @@ const readCount = () => Object.keys(A.digest).length;
 function build() {
   const btn = h('button', 'ib');
   btn.id = 'bAi';
-  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>';
+  btn.innerHTML = '<span>AI</span>';
+  btn.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>');
   btn.dataset.tip = 'AI에게 묻기 (A)';
   btn.setAttribute('aria-label', 'AI에게 묻기');
   btn.setAttribute('aria-pressed', 'false');
@@ -225,6 +230,12 @@ function build() {
     const b = e.target.closest('[data-page]');
     if (b && +b.dataset.page !== ctx.S.p) ctx.show(+b.dataset.page, +b.dataset.page > ctx.S.p ? 1 : -1);
   });
+  // 슬라이드 쪽을 누르면 판을 닫는다(도구를 쓰는 중 · 글자를 고르는 중은 그대로)
+  document.getElementById('stage').addEventListener('click', (e) => {
+    if (!ctx.S.aiOpen || ctx.S.tool || e.target.closest('.note') || String(getSelection())) return;
+    e.stopPropagation();
+    toggle(false);
+  }, true);
   panel.addEventListener('keydown', (e) => { if (!e.ctrlKey) e.stopPropagation(); });
   panel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
 }
@@ -478,11 +489,13 @@ async function applyMarks(p, raw) {
   return { count: out.length, report: report.join('\n') };
 }
 
-function clearMarks(p) {
+function clearMarks(p, now) {
   if (p) delete A.marks[p]; else A.marks = {};
   saveSoon();
+  const saved = now && A.path ? (clearTimeout(saveT), host.aiDocSet(A.path, { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks })) : null; // 곧 다시 열 때는 바로 저장
   drawMarks();
   for (const b of el.aiLog.querySelectorAll('[data-clear]')) if (!A.marks[+b.dataset.clear]) b.remove();
+  return saved;
 }
 
 function badgeEl(n) { return h('i', 'am-n', n); }
@@ -522,6 +535,111 @@ function drawMarks(fresh) {
     ctx.relayout();
   }
   if (el.aiMarksClear) paintStatus();
+}
+
+// ── 표시를 PDF 에 넣기 ──
+function wrapLines(g, text, maxW) {
+  const out = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const ch of para) {
+      if (line && g.measureText(line + ch).width > maxW) { out.push(line); line = ch === ' ' ? '' : ch; } else line += ch;
+    }
+    out.push(line);
+  }
+  return out;
+}
+const pngData = (c) => c.toDataURL('image/png').split(',')[1];
+
+// 메모 한 장을 그림으로(화면의 .am-note 와 같은 모양). 높이는 쪽 단위
+function noteImage(m, w) {
+  const N = PDF_NOTE, k = N.px;
+  const c = document.createElement('canvas');
+  let g = c.getContext('2d');
+  g.font = `${N.font * k}px ${FONT}`;
+  const lines = wrapLines(g, m.text, (w - N.bar - N.padX * 2) * k);
+  const hgt = lines.length * N.font * N.line + N.padY * 2;
+  c.width = Math.ceil(w * k);
+  c.height = Math.ceil(hgt * k);
+  g = c.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,0.92)';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = MARK_HEX[m.color];
+  g.fillRect(0, 0, N.bar * k, c.height);
+  g.fillStyle = '#14315f';
+  g.font = `${N.font * k}px ${FONT}`;
+  g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, (N.bar + N.padX) * k, (N.padY + (i + 0.5) * N.font * N.line) * k));
+  return { data: pngData(c), h: hgt };
+}
+
+// 바깥 여백 메모를 쪽 높이에 맞춘 띠 한 장으로
+function sideImage(notes, w, hgt) {
+  const P = PDF_SIDE, k = PDF_NOTE.px;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w * k);
+  c.height = Math.ceil(hgt * k);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#d9d9de';
+  g.fillRect(0, 0, k * 0.75, c.height);
+  let font = P.font;
+  const lay = () => {
+    g.font = `${font * k}px ${FONT}`;
+    return notes.map((m) => wrapLines(g, (m.n ? `(${m.n}) ` : '') + m.text, (w - P.pad * 2 - 8) * k));
+  };
+  let blocks = lay();
+  const total = () => blocks.reduce((s, b) => s + b.length * font * 1.5 + P.gap, P.pad * 2);
+  while (total() > hgt && font > 6) { font -= 0.5; blocks = lay(); } // 넘치면 글자를 줄인다
+  g.textBaseline = 'middle';
+  let y = P.pad;
+  blocks.forEach((b, i) => {
+    const bh = b.length * font * 1.5;
+    g.fillStyle = MARK_HEX[notes[i].color];
+    g.fillRect(P.pad * k, y * k, 2 * k, bh * k);
+    g.fillStyle = '#1c1c1e';
+    b.forEach((l, j) => g.fillText(l, (P.pad + 8) * k, (y + (j + 0.5) * font * 1.5) * k));
+    y += bh + P.gap;
+  });
+  return pngData(c);
+}
+
+// 쪽마다 PDF 좌표로 바꾼 표시. 쪽 자체가 돌아가 있으면 메모는 붙임쪽지로 넣는다
+async function exportMarks() {
+  const out = {};
+  await document.fonts.load(`12px ${FONT}`).catch(() => {});
+  for (const [key, list] of Object.entries(A.marks)) {
+    const p = +key;
+    if (!list?.length || p > nPages()) continue;
+    const page = await ctx.getPage(p);
+    const vp = page.getViewport({ scale: 1 });
+    const flat = page.rotate % 360 === 0 && ctx.rotOf(p) === 0;
+    const pt = (x, y) => vp.convertToPdfPoint(x * vp.width, y * vp.height);
+    const it = { rects: [], images: [], stickies: [] };
+    const side = [];
+    for (const m of list) {
+      if (m.kind === 'note') {
+        if (m.x == null) { side.push(m); continue; }
+        if (!flat) { const [x, y] = pt(m.x, m.y); it.stickies.push({ x, y, text: m.text }); continue; }
+        const w = m.w * vp.width;
+        const img = noteImage(m, w);
+        const [x, top] = pt(m.x, m.y);
+        it.images.push({ x, y: top - img.h, w, h: img.h, data: img.data });
+        if (m.n) it.rects.push({ kind: 'badge', c: MARK_HEX[m.color], n: m.n, bx: x, by: top });
+        continue;
+      }
+      const [x0, y0] = pt(m.x, m.y), [x1, y1] = pt(m.x + m.w, m.y + m.h);
+      const [bx, by] = pt(m.x, m.y);
+      it.rects.push({ kind: m.kind, c: MARK_HEX[m.color], n: m.n, x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0), bx, by });
+    }
+    if (side.length) {
+      if (flat) { const w = vp.width * PDF_SIDE.w; it.extend = { w, data: sideImage(side, w, vp.height) }; }
+      else side.forEach((m, i) => { const [x, y] = pt(0.94, 0.04 + i * 0.05); it.stickies.push({ x, y, text: (m.n ? `(${m.n}) ` : '') + m.text }); });
+    }
+    out[p] = it;
+  }
+  return out;
 }
 
 // ── 문서화 ──
@@ -742,5 +860,5 @@ export function initAI(context) {
   window.addEventListener('nk:doc', onDoc);
   window.addEventListener('nk:page', () => { drawMarks(); if (ctx.S.aiOpen && !el.aiScope.hidden) refresh(); });
   if (ctx.S.pdf) onDoc();
-  return { toggle, state: A, run, readPages, ask, el, applyMarks, clearMarks };
+  return { toggle, state: A, run, readPages, ask, el, applyMarks, clearMarks, exportMarks, hasMarks: () => Object.values(A.marks).some((l) => l?.length) };
 }

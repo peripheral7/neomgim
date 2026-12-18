@@ -37,6 +37,14 @@ body.bar-on #aiSide { top: var(--bar-h); }
 .note2 .pg:focus-visible, .note2 .clr:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 body.no-anim .fresh .am, body.no-anim .fresh .sn { animation: none; }
 
+/* 막대의 AI 단추: 색을 채운 알약 */
+#bAi { display: inline-flex; align-items: center; width: auto; padding: 0 13px 0 10px; gap: 5px; border-radius: 16px; color: #fff; font-weight: 700; letter-spacing: 0.02em; background: linear-gradient(135deg, #5e5ce6, #0a84ff 55%, #32ade6); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14) inset, 0 2px 10px rgba(10, 132, 255, 0.35); }
+#bAi svg { width: 17px; height: 17px; fill: currentColor; stroke: none; }
+#bAi:hover { background: linear-gradient(135deg, #5e5ce6, #0a84ff 55%, #32ade6); filter: brightness(1.12); }
+#bAi.on { box-shadow: 0 0 0 2px #fff inset, 0 2px 10px rgba(10, 132, 255, 0.35); }
+.pop label.row { gap: 8px; cursor: pointer; }
+.pop input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+
 #ai {
   position: fixed; right: 0; top: 0; bottom: 0; width: var(--ai-w); z-index: var(--z-rail);
   display: flex; flex-direction: column;

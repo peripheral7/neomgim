@@ -154,7 +154,8 @@ body.empty .grp.doc { display: none; }
 .pg input:focus, .num:focus { border-color: var(--accent); }
 .unit { color: var(--fg-2); margin-left: -4px; }
 .num { width: 58px; font-variant-numeric: tabular-nums; }
-#swatches { display: flex; gap: 6px; margin-left: 8px; }
+/* 색 고르기: 막대 아래에 떠서 도구 단추 자리를 밀지 않는다 */
+#swatches { position: fixed; top: calc(var(--bar-h) + 8px); translate: -50% 0; z-index: var(--z-pop); -webkit-app-region: no-drag; display: flex; gap: 8px; padding: 9px 12px; border-radius: 18px; background: var(--glass-heavy); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--glass-edge); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
 .sw { all: unset; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; outline: 2px solid transparent; outline-offset: 2px; transition: scale 100ms ease-out; }
 .sw:active { scale: 0.9; }
 .sw.on { outline-color: #fff; }
@@ -261,3 +262,5 @@ body.no-anim #stage, body.no-anim #rail, body.no-anim #bar, body.no-anim .pop, b
   #print img { display: block; width: 100vw; height: 100vh; object-fit: contain; break-after: page; }
   #print img:last-child { break-after: auto; }
 }
+
+body:not(.bar-on) #swatches { display: none; }

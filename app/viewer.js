@@ -56,7 +56,8 @@ const OCR_PX = 2600; // 긴 변
 const OCR_MIN_CONF = 50;
 const OCR_FONT = 0.82; // 줄 높이 대비 글자
 const NATIVE_TEXT_MIN = 20; // 이만큼 글자가 있으면 건너뜀
-const POPS = ['tiltPop', 'findPop', 'ocrPop', 'setPop', 'printPop'];
+const NOTE_FOCUS_MS = 60;
+const POPS = ['tiltPop', 'findPop', 'ocrPop', 'setPop', 'printPop', 'savePop'];
 const COLORS = {
   hl: ['#ffd60a', '#32d74b', '#64d2ff', '#ff9f0a', '#ff6482'],
   pen: ['#ff453a', '#0a84ff', '#30d158', '#1c1c1e', '#ffffff'],
@@ -521,7 +522,7 @@ function undo() {
 let noteOpen = null;
 function openNote(a, el) {
   closeNote();
-  noteOpen = { a, el, p: cur.p };
+  noteOpen = { a, el, p: cur.p, at: performance.now() };
   const pop = $('notePop');
   pop.hidden = false;
   $('noteText').value = a.text;
@@ -530,7 +531,7 @@ function openNote(a, el) {
   pop.style.left = clamp(r.right + 10, 8, window.innerWidth - pr.width - 8) + 'px';
   pop.style.top = clamp(r.top - 8, 8, window.innerHeight - pr.height - 8) + 'px';
   holdBar();
-  $('noteText').focus();
+  setTimeout(() => { if (noteOpen?.a === a) $('noteText').focus(); }, NOTE_FOCUS_MS); // 누름이 끝난 뒤에 글 칸으로
 }
 function closeNote() {
   if (!noteOpen) return;
@@ -562,6 +563,9 @@ function setTool(t) {
   const set = COLORS[S.tool];
   sw.hidden = !set;
   if (set) {
+    if (sw.parentNode !== body) body.append(sw); // 막대 밖에 띄움
+    const r = document.querySelector(`[data-tool="${S.tool}"]`).getBoundingClientRect();
+    sw.style.left = clamp(r.left + r.width / 2, 90, window.innerWidth - 90) + 'px';
     sw.replaceChildren(...set.map((c) => {
       const b = document.createElement('button');
       b.className = 'sw' + (S.color[S.tool] === c ? ' on' : '');
@@ -1277,15 +1281,27 @@ $('ocrAll').addEventListener('click', () => runOcr(true));
 $('ocrCopy').addEventListener('click', copyPageText);
 
 // ── 표시를 PDF 에 넣어 저장 ──
-async function saveMarked() {
+// 사본으로 저장할지 원본에 덮어쓸지 먼저 묻는다
+function openSave() {
+  if (!S.pdf) return;
+  if (!$('savePop').hidden) { closePops(); return; }
+  $('saveAiRow').hidden = !ai.hasMarks();
+  openPop('savePop', $('bSave'));
+  $('saveCopy').focus();
+}
+$('saveCopy').addEventListener('click', () => { const withAi = $('saveAi').checked; closePops(); saveMarked(false, withAi); });
+$('saveOver').addEventListener('click', () => { const withAi = $('saveAi').checked; closePops(); saveMarked(true, withAi); });
+
+async function saveMarked(overwrite = false, withAi = true) {
   if (!S.pdf) return;
   const out = {};
+  const aiOut = withAi ? await ai.exportMarks() : {};
   for (let p = 1; p <= S.n; p++) {
     const arr = S.annots[p] || [];
     const rot = rotOf(p);
-    if (!arr.length && !rot) continue;
+    if (!arr.length && !rot && !aiOut[p]) continue;
     const vp = (await getPage(p)).getViewport({ scale: 1 });
-    const it = { strokes: [], notes: [], rot };
+    const it = { strokes: [], notes: [], rot, ai: aiOut[p] };
     for (const a of arr) {
       if (a.t === 'note') {
         const [x, y] = vp.convertToPdfPoint(a.x, a.y);
@@ -1300,16 +1316,25 @@ async function saveMarked() {
   }
   if (!Object.keys(out).length) { toast('넣을 표시가 없어요'); return; }
   try {
-    const r = await host.saveMarked(S.path, { pages: out });
+    const r = await host.saveMarked(S.path, { pages: out }, overwrite);
     if (r.canceled) return;
-    if (r.error === 'same') { toast('원본과 다른 이름으로 저장해 주세요'); return; }
-    toast('표시를 넣은 PDF 를 저장했어요');
+    if (r.error === 'same') { toast('사본은 원본과 다른 이름으로 저장해 주세요'); return; }
+    if (r.overwritten) { // 표시가 PDF 안으로 들어갔으니 따로 둔 표시 · 돌림은 비운다
+      S.annots = {}; S.rotAll = 0; S.rotPage = {};
+      clearTimeout(saveT);
+      await host.docSet(S.path, { page: S.p, rotAll: 0, rotPage: {}, tiltAll: S.tiltAll, tiltPage: S.tiltPage, annots: {}, color: S.color });
+      if (withAi) await ai.clearMarks(0, true);
+      await openPath(S.path);
+      toast('원본에 표시를 넣어 저장했어요');
+      return;
+    }
+    toast('표시를 넣은 사본을 저장했어요');
   } catch (e) {
     console.error(e);
     toast('저장하지 못했어요. 암호가 걸린 PDF 일 수 있어요');
   }
 }
-$('bSave').addEventListener('click', saveMarked);
+$('bSave').addEventListener('click', openSave);
 
 // ── 단추 ──
 $('bPrev').addEventListener('click', () => go(-1));
@@ -1358,8 +1383,10 @@ stage.addEventListener('click', (e) => {
   if (String(getSelection())) return;
   go(e.clientX < window.innerWidth / 3 ? -1 : 1);
 });
+// 화면에서 오른쪽 단추: 고른 도구 해제
+stage.addEventListener('contextmenu', (e) => { if (S.tool) { e.preventDefault(); setTool(S.tool); } });
 document.addEventListener('pointerdown', (e) => {
-  if (noteOpen && !e.target.closest('#notePop, .note')) closeNote();
+  if (noteOpen && performance.now() - noteOpen.at > NOTE_FOCUS_MS && !e.target.closest('#notePop, .note')) closeNote(); // 방금 놓은 메모는 그 누름으로 닫지 않음
   if (!e.target.closest('.pop, #bar') && POPS.some((p) => !$(p).hidden)) closePops();
 });
 
@@ -1401,7 +1428,7 @@ window.addEventListener('keydown', (e) => {
     else if (EMBED && c === 't') { e.preventDefault(); tellShell({ type: 'key', key: 'new' }); }
     else if (c === 'f' && S.pdf) { e.preventDefault(); openFind(); }
     else if (c === 'p' && S.pdf) { e.preventDefault(); openPrint(); }
-    else if (c === 's' && S.pdf) { e.preventDefault(); saveMarked(); }
+    else if (c === 's' && S.pdf) { e.preventDefault(); openSave(); }
     else if (c === 'z' && !inField) { e.preventDefault(); undo(); }
     else if (k === '0') { e.preventDefault(); setZoom(1); }
     else if (k === '=' || k === '+') { e.preventDefault(); setZoom(S.z * ZOOM_STEP); }
