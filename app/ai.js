@@ -413,7 +413,7 @@ function build() {
     const l = e.target.closest('[data-url]');
     if (l && !(await host.openUrl(l.dataset.url))) ctx.toast('이 주소는 열 수 없어요');
   });
-  panel.addEventListener('keydown', (e) => { if (!e.ctrlKey) e.stopPropagation(); });
+  panel.addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey) e.stopPropagation(); });
   panel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
 }
 

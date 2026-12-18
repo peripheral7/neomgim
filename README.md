@@ -78,6 +78,16 @@
 - 모든 쪽 읽기는 글자가 이미 있는 쪽을 건너뜁니다.
 - 화면에 보이는 각도로 읽으니 비뚤어진 스캔은 먼저 `R` · `G` 로 바로 세웁니다.
 
+## 맥
+
+- Apple 칩 맥은 `Neomgim-<판>-mac-arm64.zip`, 인텔 맥은 `Neomgim-<판>-mac-x64.zip` 을 받습니다.
+- 압축을 풀어 `Neomgim.app` 을 응용 프로그램 폴더로 옮깁니다.
+- 서명하지 않은 앱이라 처음 한 번 터미널에서 `xattr -cr /Applications/Neomgim.app` 을 실행합니다. 받은 파일에 붙는 격리 표시를 지우는 명령입니다.
+- Apple 칩 맥에서 그래도 「손상되었습니다」가 뜨면 `codesign --force --deep --sign - /Applications/Neomgim.app` 을 실행합니다.
+- 단축키의 `Ctrl` 은 맥에서 `Cmd` 입니다.
+- 「넘김」 프린터와 `register.ps1` 은 윈도우 전용입니다. 맥에서는 Finder 의 「정보 가져오기 → 다음으로 열기」에서 넘김을 고릅니다.
+- 맥용은 윈도우에서 묶었고(`node pack-mac.mjs`), 실제 맥에서 켜 보지는 않았습니다.
+
 ## AI에게 묻기
 
 - 막대의 별 모양 단추나 `A` 로 엽니다. Claude · 챗쿠(ChatKHU, BAZE API) · OpenAI 중 한 곳의 API 키가 필요하고, 사용료는 그 키의 계정에 청구됩니다.

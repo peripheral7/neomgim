@@ -418,6 +418,14 @@ function createWindow(file) {
 
 const winOf = (e) => BrowserWindow.fromWebContents(e.sender);
 
+// 맥: 파일을 더블클릭하거나 아이콘에 끌어 놓으면 argv 가 아니라 이 이벤트로 온다
+let macPending = null;
+app.on('open-file', (e, file) => {
+  e.preventDefault();
+  if (!isPdfArg(file)) return;
+  if (app.isReady()) openInApp(file); else macPending = file;
+});
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -523,9 +531,12 @@ if (!app.requestSingleInstanceLock()) {
       else if (action === 'state') return { fullscreen: w.isFullScreen(), maximized: w.isMaximized() };
     });
 
-    createWindow(fileFromArgv(process.argv));
-    watchPrintDir();
-    takePrintJob(); // 꺼져 있는 동안 인쇄한 것
+    createWindow(macPending || fileFromArgv(process.argv));
+    macPending = null;
+    if (process.platform === 'win32') { // 「넘김」 프린터는 윈도우에만 있다
+      watchPrintDir();
+      takePrintJob(); // 꺼져 있는 동안 인쇄한 것
+    }
   });
 
   app.on('window-all-closed', () => app.quit());

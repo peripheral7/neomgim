@@ -164,7 +164,7 @@ window.addEventListener('message', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (!e.ctrlKey) return;
+  if (!e.ctrlKey && !e.metaKey) return; // 맥은 Cmd
   const c = e.key.toLowerCase();
   if (e.key === 'Tab') { e.preventDefault(); onKey(e.shiftKey ? 'prev' : 'next'); }
   else if (c === 'w') { e.preventDefault(); onKey('close'); }
