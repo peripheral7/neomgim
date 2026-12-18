@@ -180,3 +180,12 @@ body.no-anim #ai *, body.no-anim #aiSide * { animation-duration: 1ms !important;
 #savePop .primary, #savePop .tb { height: 38px; padding: 0 12px; border-radius: 19px; font-size: 13.5px; font-weight: 600; display: grid; place-items: center; white-space: nowrap; }
 #savePop .tb { background: var(--hover); }
 #savePop .tb:hover { background: var(--press); }
+
+/* 물음표: 올리면 뜨는 안내 */
+.aiHelp { position: relative; display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 4px; vertical-align: 1px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); color: var(--fg-2); font-size: 11px; font-weight: 700; line-height: 1; cursor: help; -webkit-user-select: none; user-select: none; }
+.aiHelp:hover, .aiHelp:focus-visible { background: var(--accent); color: #fff; outline: none; }
+.aiHelpCard { position: fixed; z-index: var(--z-over); width: 280px; max-width: calc(var(--ai-w) - 28px); padding: 12px 14px; border-radius: 12px; background: #2a2a2f; border: 1px solid var(--glass-edge); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); color: var(--fg); font-size: 12.5px; font-weight: 400; line-height: 1.55; letter-spacing: 0; text-align: left; cursor: default; opacity: 0; visibility: hidden; transition: opacity 140ms ease, visibility 140ms; pointer-events: none; }
+.aiHelpCard.show { opacity: 1; visibility: visible; }
+.aiHelpCard b { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.aiHelpCard ul { margin: 0; padding-left: 16px; }
+.aiHelpCard li { margin: 3px 0; word-break: keep-all; }

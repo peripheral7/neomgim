@@ -24,6 +24,17 @@ const STYLES = [
   { id: 'exam', name: '시험 대비 요점', text: '시험에 나올 요점을 중요한 순서로 목록으로 정리합니다. 꼭 외울 것과 이해만 하면 되는 것을 가르고, 헷갈리기 쉬운 점과 나올 만한 문제 꼴을 따로 적습니다.' },
   { id: 'custom', name: '직접 쓰기', text: '' },
 ];
+// 물음표에 올리면 뜨는 글: 사용량을 줄이려고 해 둔 것. 숫자는 위 기준 값에서 가져온다
+const SAVE_HELP = () => [
+  '슬라이드 그림은 쪽마다 한 번만 보내고, 읽은 내용을 글로 저장해요.',
+  '질문할 때는 그림 대신 저장한 글을 보내요.',
+  '그림은 글만으로 답하기 어려울 때만 다시 보내요.',
+  `그림은 긴 변 ${IMG_LONG_EDGE}px 로 줄여서 보내요.`,
+  '읽기는 값이 싼 모델이 기본이에요.',
+  `대화는 최근 ${HISTORY_TURNS}번 주고받은 것까지만 보내요.`,
+  '한 번 읽은 쪽은 문서를 다시 열어도 다시 읽지 않아요.',
+  'Claude 는 되풀이해 보내는 글에 캐시 할인을 받아요.',
+];
 const STYLE_MAX = 600;
 const QUOTE_MAX = 1500; // 선택한 글로 보내는 글자 수
 const QUOTE_MIN = 2;
@@ -223,7 +234,7 @@ function build() {
         <textarea class="txt" id="aiStyleCustom" rows="3" placeholder="예: 영어 용어는 괄호로 같이 적고, 끝에 한 줄 요약" aria-label="답변 형식 직접 쓰기" hidden></textarea>
       </section>
       <section class="aiCard">
-        <h4>슬라이드 읽기</h4>
+        <h4>슬라이드 읽기 <span class="aiHelp" tabindex="0" role="button" aria-label="사용량을 줄이는 방법">?</span></h4>
         <div class="aiBtns"><button class="tb" id="aiReadRest">남은 쪽 모두 읽기</button><button class="tb" id="aiReread">이 쪽 다시 읽기</button></div>
         <div id="aiUsage"></div>
       </section>
@@ -244,7 +255,7 @@ function build() {
       <section id="aiScope" hidden>
         <h3>답변은 어떻게 할까요?</h3>
         <div class="aiChips" id="aiScopeStyle" role="group" aria-label="답변 형식"></div>
-        <h3>슬라이드를 어디까지 읽어 둘까요?</h3>
+        <h3>슬라이드를 어디까지 읽어 둘까요? <span class="aiHelp" tabindex="0" role="button" aria-label="사용량을 줄이는 방법">?</span></h3>
         <button class="aiPick" id="aiScopeAll"><b></b><span>한 번 읽어 두면 어느 쪽에서든 바로 답해요. 쪽 수만큼 API 사용료가 들어요.</span></button>
         <button class="aiPick" id="aiScopeOne"><b></b><span>지금 보는 쪽만 읽어요. 다른 쪽은 질문할 때 읽어요.</span></button>
       </section>
@@ -309,6 +320,28 @@ function build() {
     });
   }
   el.aiKeyIn.addEventListener('input', () => keyError(''));
+  for (const q of panel.querySelectorAll('.aiHelp')) { // 올리거나 초점이 가면 뜨는 안내
+    const card = h('span', 'aiHelpCard');
+    card.setAttribute('role', 'tooltip');
+    card.append(h('b', null, '사용량을 줄이는 방법'));
+    const ul = h('ul');
+    for (const t of SAVE_HELP()) ul.append(h('li', null, t));
+    card.append(ul);
+    document.body.append(card); // 판의 흐름 밖(화면 기준 자리)
+    const show = (on) => { // 판 안에 들어오게 자리를 잡는다
+      if (on) {
+        const r = q.getBoundingClientRect(), pr = panel.getBoundingClientRect(), w = card.offsetWidth;
+        card.style.left = Math.min(Math.max(r.left + r.width / 2 - w / 2, pr.left + 12), pr.right - w - 12) + 'px';
+        card.style.top = r.bottom + 8 + 'px';
+      }
+      card.classList.toggle('show', on);
+    };
+    q.addEventListener('pointerenter', () => show(true));
+    q.addEventListener('pointerleave', () => show(q === document.activeElement && q.matches(':focus-visible')));
+    q.addEventListener('focus', () => show(true));
+    q.addEventListener('blur', () => show(false));
+    q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { show(false); q.blur(); } });
+  }
   el.aiQuoteX.addEventListener('click', () => { setQuote(null); el.aiIn.focus(); });
   let quoteT = 0;
   document.addEventListener('selectionchange', () => { clearTimeout(quoteT); quoteT = setTimeout(pickQuote, QUOTE_WAIT_MS); });
