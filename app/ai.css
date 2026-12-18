@@ -66,6 +66,12 @@ body.no-anim #ai { transition-duration: 1ms; }
 .aiRow > span { flex: none; width: 96px; color: var(--fg-2); font-size: 12px; }
 .aiRow select { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: var(--r-s); border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.3); color: var(--fg); font: inherit; outline: none; }
 .aiRow select:focus { border-color: var(--accent); }
+.aiRow .txt { flex: 1; min-width: 0; height: 30px; }
+#aiStyleCustom { height: auto; resize: none; line-height: 1.5; }
+.aiSeg { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(0, 0, 0, 0.3); align-self: flex-start; }
+.aiSeg button { all: unset; padding: 6px 12px; border-radius: 7px; font-size: 12.5px; cursor: pointer; color: var(--fg-2); }
+.aiSeg button.on { background: rgba(255, 255, 255, 0.14); color: var(--fg); }
+.aiSeg button:focus-visible { outline: 2px solid var(--accent); }
 .aiRow .tb { flex: 1; background: var(--hover); }
 .aiRow .tb:hover { background: var(--press); }
 .aiRow .tb:disabled { opacity: 0.4; pointer-events: none; }
