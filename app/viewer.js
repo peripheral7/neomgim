@@ -3,6 +3,7 @@ import * as pdfjs from '../node_modules/pdfjs-dist/build/pdf.min.mjs';
 
 import { initAI, AI_W } from './ai.js';
 import { readingOrder } from './layout.js';
+import { initLibrary } from './library.js';
 import Tesseract from '../node_modules/tesseract.js/dist/tesseract.esm.min.js';
 
 const NM = new URL('../node_modules/', import.meta.url).href;
@@ -1113,7 +1114,6 @@ $('startOpen').addEventListener('click', pick);
 
 async function loadRecent() {
   const items = await host.recent();
-  $('recentWrap').hidden = !items.length;
   $('recent').replaceChildren(...items.map((it) => {
     const li = document.createElement('li');
     const b = document.createElement('button');
@@ -1559,9 +1559,10 @@ const ai = initAI({ S, host, pdfjs, getPage, composePage, show, toast, rotOf, vi
 loadPrefs();
 applyPrefs();
 loadRecent();
+const library = initLibrary({ host, openPath, toast, S });
 host.win('state').then((st) => { if (st?.fullscreen) setFs(true); });
 if (EMBED) {
   const first = new URLSearchParams(location.search).get('file');
   if (first) openPath(first);
 } else host.initialFile().then((p) => p && openPath(p));
-window.__nk = { S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow, ai, printPages, parseRange, detectSkew, composePage, autoTilt, undo }; // 확인용
+window.__nk = { library, S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow, ai, printPages, parseRange, detectSkew, composePage, autoTilt, undo }; // 확인용

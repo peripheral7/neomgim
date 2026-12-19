@@ -141,6 +141,7 @@
       <option value="zoom">살짝 커지기</option>
     </select>
   </label>
+  <label class="row"><b>과목</b><select id="optSubject" aria-label="과목"></select></label>
   <label class="row chk"><input type="checkbox" id="optNoAnim"> 애니메이션 모두 끄기</label>
   <label class="row chk"><input type="checkbox" id="optPin"> 쪽 목록 고정</label>
 </div>
@@ -160,8 +161,12 @@
     <p>PDF 를 이 창에 끌어다 놓으세요.</p>
     <button class="primary" id="startOpen">PDF 열기</button>
     <div id="recentWrap" hidden>
-      <h2>최근에 본 파일</h2>
+      <div class="seg" id="libTabs" role="group" aria-label="파일 목록"><button type="button" data-tab="recent">최근</button><button type="button" data-tab="subject">과목</button></div>
       <ul id="recent"></ul>
+      <div id="lib" hidden>
+        <form id="libAdd"><input id="libName" class="txt" placeholder="새 과목 이름" aria-label="새 과목 이름" maxlength="40" autocomplete="off"><button class="tb" type="submit">과목 더하기</button></form>
+        <div id="libList"></div>
+      </div>
     </div>
   </div>
 </section>

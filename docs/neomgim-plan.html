@@ -71,7 +71,7 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 <main>
 <header>
   <h1>넘김 방식과 할 일</h1>
-  <p>0.8.0 기준 · 2026-12-19</p>
+  <p>0.9.0 기준 · 2026-12-19</p>
 </header>
 
 <nav aria-label="절">
@@ -245,8 +245,8 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   <ul>
     <li><b>모델</b> Sonnet 5.5 가 기본입니다(0.7.1 부터). Haiku 5.5 로 바꿀 수 있습니다.</li>
     <li><b>보내는 것</b> 쪽마다 그림 한 장과 그 쪽에서 뽑은 글을 함께 보냅니다. 글자와 숫자는 뽑은 글을 믿고, 위치와 그림 내용은 그림에서 읽게 합니다.</li>
-    <li><b>단위</b> 쪽마다 따로 읽습니다. 모델은 그 쪽만 보고 적습니다. 앞뒤 쪽이나 문서 전체의 흐름은 모릅니다.</li>
-    <li><b>범위</b> 처음에 「전체 읽기」와 「이 쪽만 읽기」 중에 고릅니다.</li>
+    <li><b>단위</b> 먼저 모든 쪽의 글로 문서 지도를 만들고, 그 지도를 곁들여 쪽마다 읽습니다(0.9.0 부터).</li>
+    <li><b>범위</b> 문서 전체를 읽습니다. 「이 쪽만 읽기」는 없앴습니다.</li>
   </ul>
 
   <h3>자체 글자 인식이 있나</h3>
@@ -261,14 +261,14 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   </table></div>
   <p>자체 글자 인식의 약점은 한글 받침과 작은 숫자를 틀리는 것입니다. 그림을 같이 보내면 모델이 틀린 글자를 그림과 견줘 바로잡을 수 있습니다. 그래서 글자 인식 결과만 보내는 방식은 쓰지 않습니다.</p>
 
-  <h3>바꿀 방식: 전체를 먼저 파악하고 쪽을 읽기</h3>
-  <p>사용자 정함(2026-12-18): 한 쪽만 읽는 선택을 없앱니다. 전체를 읽되, 쪽을 따로따로 읽기 전에 문서 전체의 위계와 구조, 이 파일이 어떤 맥락의 자료인지부터 파악합니다.</p>
+  <h3>바꾼 방식: 전체를 먼저 파악하고 쪽을 읽기</h3>
+  <p>사용자 정함(2026-12-18), 0.9.0 에 적용: 한 쪽만 읽는 선택을 없앴습니다. 전체를 읽되, 쪽을 따로따로 읽기 전에 문서 전체의 위계와 구조, 이 파일이 어떤 맥락의 자료인지부터 파악합니다. 글자가 없는 스캔본은 쪽을 읽은 뒤 그 기록으로 지도를 만듭니다.</p>
 
   <figure>
     <svg viewBox="0 0 820 300" role="img" aria-label="지금은 쪽마다 따로 읽어 기록을 만든다. 바꿀 방식은 먼저 모든 쪽의 글로 문서 지도를 만들고, 그 지도를 곁들여 쪽마다 읽는다.">
       <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="currentColor"/></marker></defs>
       <g font-family="Pretendard Variable, Malgun Gothic, sans-serif" font-size="13" fill="currentColor">
-        <text x="20" y="28" font-weight="700" font-size="14">지금</text>
+        <text x="20" y="28" font-weight="700" font-size="14">앞 방식</text>
         <g fill="none" stroke="currentColor" stroke-opacity="0.5">
           <rect x="20" y="42" width="150" height="34" rx="6"/><rect x="20" y="84" width="150" height="34" rx="6"/>
           <rect x="330" y="42" width="170" height="34" rx="6"/><rect x="330" y="84" width="170" height="34" rx="6"/>
@@ -282,7 +282,7 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
           <path d="M500 59 C570 59 570 76 638 76" marker-end="url(#ah3)"/><path d="M500 101 C570 101 570 88 638 88" marker-end="url(#ah3)"/>
         </g>
         <line x1="20" y1="140" x2="800" y2="140" stroke="currentColor" stroke-opacity="0.2"/>
-        <text x="20" y="168" font-weight="700" font-size="14" fill="#0a66d6">바꿀 방식</text>
+        <text x="20" y="168" font-weight="700" font-size="14" fill="#0a66d6">지금 방식</text>
         <g fill="none" stroke="currentColor" stroke-opacity="0.5">
           <rect x="20" y="182" width="150" height="34" rx="6"/>
           <rect x="20" y="244" width="150" height="34" rx="6"/>
@@ -328,9 +328,10 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
       <tr><td>애플 개발자 계정</td><td>계정이 생기면 Developer ID 인증서로 맥용에 서명하고 공증을 받습니다. 그러면 터미널 명령 없이 열립니다. 서명은 맥에서 해야 합니다.</td><td>사용자</td><td><span class="chip wait">만드는 중</span></td></tr>
       <tr><td>맥용 켜 보기</td><td>0.7.1 맥용을 실제 맥에서 엽니다. 화면, 글자 인식, 키 저장, 파일 더블클릭을 확인합니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
       <tr><td>실제 API 로 묻기</td><td>Claude · 챗쿠 · OpenAI 모두 가짜 서버로만 시험했습니다. 실제 키로 읽기와 질문을 한 번씩 해 봅니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
-      <tr><td>전체를 먼저 파악하고 읽기</td><td>3절의 바꿀 방식입니다. 「이 쪽만 읽기」를 없애고 문서 지도를 만듭니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
+      <tr><td>전체를 먼저 파악하고 읽기</td><td>문서 지도를 먼저 만들고 쪽을 읽습니다. 「이 쪽만 읽기」는 없앴습니다(0.9.0). 실제 모델이 만든 지도의 질은 아직 보지 못했습니다.</td><td>개발</td><td><span class="chip ok">적용</span></td></tr>
       <tr><td>읽는 토큰 한도</td><td>6,000 에서 16,000 으로 올렸습니다(0.8.0).</td><td>개발</td><td><span class="chip ok">적용</span></td></tr>
-      <tr><td>퀴즈 생성</td><td>읽은 기록으로 문제를 냅니다. 객관식이 기본이고, 문서에 주관식 문제나 예제가 실려 있으면 주관식 계산 문제도 냅니다(0.8.0). 실제 모델이 낸 문제의 질은 아직 보지 못했습니다.</td><td>개발</td><td><span class="chip ok">적용</span></td></tr>
+      <tr><td>퀴즈 생성</td><td>읽은 기록으로 문제를 냅니다. 문서 전체에서 문제를 내고 기본 브라우저로 엽니다. 객관식이 기본이고, 문서에 주관식 문제나 예제가 실려 있으면 주관식 계산 문제도 냅니다(0.9.0). 실제 모델이 낸 문제의 질은 아직 보지 못했습니다.</td><td>개발</td><td><span class="chip ok">적용</span></td></tr>
+      <tr><td>과목별 관리</td><td>시작 화면의 「과목」 탭에서 과목을 만들고 PDF 를 넣습니다. 읽은 쪽 수와 퀴즈가 보이고 퀴즈를 바로 엽니다(0.9.0).</td><td>개발</td><td><span class="chip ok">적용</span></td></tr>
       <tr><td>마우스로 글 고르기 확인</td><td>끌어서 고르는 동작은 시험 도구에서 재현되지 않았습니다. 실제로 끌어 보고 튀는 곳이 있는지 봅니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
       <tr><td>표 가려 읽기</td><td>1절의 한계입니다. 표의 행과 열을 가려 읽는 순서에 넣습니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
       <tr><td>PDF 구조 정보 쓰기</td><td>PDF 에 든 제목 · 목록 · 읽는 순서 표시가 있으면 먼저 씁니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>

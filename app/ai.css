@@ -227,3 +227,8 @@ body.no-anim #ai *, body.no-anim #aiSide * { animation-duration: 1ms !important;
 .quizRes.no { background: rgba(255, 69, 58, 0.1); }
 .quizRes.ok b { color: #8ff0a8; } .quizRes.no b { color: #ff9d96; }
 .quizRes p { margin: 4px 0 0; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#bQuiz { height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); font-size: 12.5px; font-weight: 600; margin-right: 4px; }
+#bQuiz:hover { background: rgba(255, 255, 255, 0.18); }
+#aiQuizInfo { color: var(--fg-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+#aiQuizOpen { align-self: stretch; padding: 10px 0; font-size: 14px; border-radius: 10px; }

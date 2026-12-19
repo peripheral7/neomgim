@@ -39,8 +39,26 @@ const STEP_MIN_MS = 900; // 「확인하는 중」「읽는 중」이 번쩍 지
 const DONE_SHOW_MS = 800; // 「확인했어요」를 보여 주는 시간
 const READ_STEP_MS = 500, READ_CREEP_S = 14, READ_CREEP_TO = 0.85, READ_FULL_MS = 550; // 읽기 막대: 끝난 만큼은 빨리, 읽는 중인 몫은 길게 한 번에
 const PREFS_V = 2;
-const QUIZ_MAX_TOKENS = 8000;
-const QUIZ_COUNTS = [5, 10];
+const MAP_MAX_TOKENS = 6000;
+const MAP_PAGE_CHARS = 1200; // 지도를 만들 때 쪽마다 보내는 글 길이
+const MAP_TOTAL_CHARS = 240000;
+const MAP_MIN_CHARS = 80; // 뽑은 글이 이보다 적으면(스캔본) 쪽을 읽은 뒤 기록으로 지도를 만든다
+const MAP_SYSTEM = `당신은 강의 자료 PDF 전체를 훑어 「문서 지도」를 만듭니다. 쪽마다 뽑은 글(또는 읽어 둔 기록)이 쪽 번호와 함께 주어집니다. 이 지도는 나중에 쪽을 하나씩 읽을 때와 질문에 답할 때 「이 쪽이 전체에서 어디인지」를 알려 주는 데 씁니다.
+
+형식:
+자료: 과목 · 주제 · 어떤 맥락의 자료인지(몇 주차 강의, 발표, 시험 범위 등 드러난 만큼) 한두 줄
+위계:
+- 1. 장 제목 (쪽 a~b)
+  - 1.1 절 제목 (쪽 c~d)
+쪽 역할: 쪽마다 한 줄. 표지 · 목차 · 도입 · 정의 · 설명 · 예제 · 문제 · 풀이 · 정리 · 참고 가운데 무엇이고 무엇을 다루는지. 이어지는 쪽은 「12~15쪽: …」처럼 묶습니다.
+용어 · 기호: 되풀이되는 용어 · 약어 · 기호와 그 뜻
+문제: 풀어서 답을 적는 문제나 예제가 실린 쪽 번호. 없으면 「없음」
+
+규칙:
+- 주어진 글에 없는 것을 지어내지 않습니다. 장 · 절이 드러나지 않으면 내용의 흐름으로 나누고 「(추정)」을 붙입니다.
+- 자료의 언어 그대로 제목을 옮기고, 설명은 한국어로 씁니다.`;
+const QUIZ_MAX_TOKENS = 12000;
+const QUIZ_COUNTS = [10, 20];
 const QUIZ_NUM_TOL = 0.01; // 주관식 숫자 답: 이 비율 안이면 맞음
 const QUIZ_SYSTEM = `당신은 강의 슬라이드로 복습 퀴즈를 내는 조교입니다. 아래 <문서 기록>만으로 문제를 냅니다.
 
@@ -48,7 +66,8 @@ const QUIZ_SYSTEM = `당신은 강의 슬라이드로 복습 퀴즈를 내는 �
 - 기본은 객관식(보기 4개, 정답 1개)입니다.
 - 외워야 할 낱말 맞히기보다, 이 자료에서 정말 중요한 개념 · 관계 · 이유를 묻습니다. 꼬리말이나 장식 같은 부수 내용은 내지 않습니다.
 - 오답 보기는 학생이 실제로 헷갈리는 생각에서 만듭니다. 한눈에 틀린 보기는 쓰지 않습니다. 정답의 자리는 문제마다 섞습니다.
-- 계산 문제: 문서에 풀어서 답을 적는 주관식 문제나 예제가 실려 있으면, 같은 꼴로 숫자를 바꾼 주관식 계산 문제를 낼 수 있습니다. 문서에 그런 문제가 없으면 계산도 객관식으로 냅니다.
+- 문제는 문서 전체에 고르게 냅니다. <문서 지도>의 위계를 보고 장 · 절마다 빠지지 않게 나눕니다.
+- 계산 문제: 문서에 풀어서 답을 적는 주관식 문제나 예제가 실려 있으면(<문서 지도>의 「문제」 줄 참고), 같은 꼴로 숫자를 바꾼 주관식 계산 문제를 낼 수 있습니다. 문서에 그런 문제가 없으면 계산도 객관식으로 냅니다.
 - 주관식의 답은 숫자 하나나 짧은 낱말 하나로 떨어지게 냅니다. 숫자는 단위를 unit 에 따로 적습니다.
 - 문제마다 근거가 된 쪽 번호와, 왜 그것이 답인지 두세 문장의 풀이를 적습니다. 계산은 식과 넣는 숫자를 보여 줍니다.
 - 한국어 해요체로 씁니다. 수식은 일반 글자로 적습니다.
@@ -102,12 +121,14 @@ const DIGEST_SYSTEM = `당신은 강의 슬라이드 한 쪽을 글 기록으로
 수식:
 - @(x,y,w,h) 식을 글자로 적고(예: PV = C / (1 + r)^n), 각 기호 · 숫자가 뜻하는 것과 그 값이 슬라이드 어디에 있는지
 빈 자리: 글이나 그림이 없는 큰 영역 @(x,y,w,h)
+자리: (문서 지도가 주어졌을 때만) 이 쪽이 문서의 어느 장 · 절에 놓이고 무슨 역할인지 한 줄
 요지: 이 쪽이 말하려는 것 한두 문장
 중요: 이 쪽에서 가장 중요한 것 한두 가지와, 예시 · 장식 · 부수 설명처럼 덜 중요한 것
 
 규칙:
 - @(x,y,w,h) 는 슬라이드 왼쪽 위를 (0,0), 오른쪽 아래를 (100,100)으로 한 백분율 정수입니다. x,y 는 영역의 왼쪽 위입니다.
 - 「추출한 글」이 주어지면 글자와 숫자는 그것을 믿고, 위치와 그림 내용은 그림을 보고 적습니다. 추출한 글은 읽는 순서대로이고 빈 줄이 묶음(문단 · 단 · 칸)의 경계입니다. 묶음이 서로 어떤 관계인지(나란한 비교, 원인과 결과, 그림과 그 설명)는 그림을 보고 「배치」에 적습니다.
+- <문서 지도>가 주어지면 약어 · 기호는 지도의 뜻으로 읽고, 이 쪽이 앞뒤와 어떻게 이어지는지 알고 적습니다. 다만 이 쪽에 없는 내용을 지도에서 가져와 적지는 않습니다.
 - 슬라이드에 없는 내용을 지어내지 않습니다. 읽히지 않는 글자는 [안 읽힘]으로 적습니다.
 - 슬라이드의 언어 그대로 옮기고, 설명 문장은 한국어로 씁니다.`;
 
@@ -122,6 +143,7 @@ const ANSWER_SYSTEM = `당신은 강의 슬라이드를 같이 보며 설명해 
 - 질문이 구체적이면(숫자, 용어, 한 줄의 뜻) 그것에 바로 답하고 위 틀을 억지로 채우지 않습니다.
 
 기록과 원본:
+- <문서 지도>는 문서 전체의 위계와 쪽마다의 역할입니다. 지금 쪽이 전체에서 어디인지, 앞뒤 쪽과 어떻게 이어지는지는 이 지도로 말합니다.
 - 아래 <문서 기록>은 각 쪽을 미리 글로 옮긴 것입니다. 먼저 이 기록으로 답합니다.
 - 기록만으로 부족하거나, 기록이 끊겼거나 [안 읽힘]이 있거나, 질문이 그림의 세부(색, 모양, 작은 글씨, 정확한 위치)를 묻거나, 무엇을 가리키는지 애매하면 view_page 도구로 그 쪽 그림을 바로 봅니다. 「필요하면 확인해 드릴게요」처럼 미루거나 사용자에게 되묻지 않고, 확인한 뒤에 답합니다.
 - 「이거」「여기」처럼 가리키는 말은 지금 보는 쪽을 뜻합니다.
@@ -176,7 +198,7 @@ const ANNOTATE_TOOL = {
 
 let ctx = null; // 뷰어가 내주는 것
 let host = null;
-const A = { path: null, digest: {}, chat: [], usage: { in: 0, out: 0 }, scope: null, marks: {}, quiz: null };
+const A = { path: null, digest: {}, chat: [], usage: { in: 0, out: 0 }, scope: null, marks: {}, quiz: null, map: '' };
 const prefs = { provider: 'claude', answer: ANSWER_MODEL, digest: DIGEST_MODEL, oaAnswer: OA_ANSWER_MODEL, oaDigest: OA_DIGEST_MODEL, bzAnswer: 'claude-sonnet-5-5', bzDigest: 'claude-sonnet-5-5', bzModels: [], style: 'short', custom: '', v: PREFS_V };
 const savePrefs = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 const provider = () => PROVIDERS.find((p) => p.id === prefs.provider) || PROVIDERS[0];
@@ -212,6 +234,13 @@ function build() {
   btn.setAttribute('aria-label', 'AI에게 묻기');
   btn.setAttribute('aria-pressed', 'false');
   document.getElementById('bSet').before(btn);
+  const bq = h('button', 'tb', '퀴즈');
+  bq.id = 'bQuiz';
+  bq.hidden = true;
+  bq.dataset.tip = '이 PDF 의 퀴즈 열기';
+  btn.before(bq);
+  bq.addEventListener('click', () => openQuiz());
+  el.barQuiz = bq;
   btn.addEventListener('click', () => toggle());
   el.btn = btn;
 
@@ -257,13 +286,14 @@ function build() {
     </div>
     <div id="aiQuiz" hidden>
       <div class="aiMenuHead"><b>퀴즈</b><button class="tb" id="aiQuizDone">닫기</button></div>
+      <section class="aiCard" id="aiQuizHave" hidden>
+        <div id="aiQuizInfo"></div>
+        <button class="primary" id="aiQuizOpen">브라우저로 열기</button>
+      </section>
       <section class="aiCard" id="aiQuizSetup">
-        <div class="aiRow"><span>범위</span><div class="aiChips" id="aiQuizScope" role="group" aria-label="범위"></div></div>
         <div class="aiRow"><span>문제 수</span><div class="aiChips" id="aiQuizCount" role="group" aria-label="문제 수"></div></div>
         <button class="primary" id="aiQuizMake">퀴즈 만들기</button>
       </section>
-      <div id="aiQuizScore" hidden></div>
-      <div id="aiQuizList"></div>
     </div>
     <div id="aiBody">
       <section id="aiKey" hidden>
@@ -277,9 +307,8 @@ function build() {
       <section id="aiScope" hidden>
         <h3>답변은 어떻게 할까요?</h3>
         <div class="aiChips" id="aiScopeStyle" role="group" aria-label="답변 형식"></div>
-        <h3>슬라이드를 어디까지 읽어 둘까요? <span class="aiHelp" tabindex="0" role="button" aria-label="API 는 이렇게 써요">?</span></h3>
-        <button class="aiPick" id="aiScopeAll"><b></b><span>한 번 읽어 두면 어느 쪽에서든 바로 답해요. 쪽 수만큼 API 사용료가 들어요.</span></button>
-        <button class="aiPick" id="aiScopeOne"><b></b><span>지금 보는 쪽만 읽어요. 다른 쪽은 질문할 때 읽어요.</span></button>
+        <h3>슬라이드를 읽어 둘게요 <span class="aiHelp" tabindex="0" role="button" aria-label="API 는 이렇게 써요">?</span></h3>
+        <button class="aiPick" id="aiScopeAll"><b></b><span>문서 전체의 구조를 먼저 파악한 뒤 쪽마다 읽어요. 쪽 수만큼 API 사용료가 들어요.</span></button>
       </section>
       <div id="aiLog" role="log" aria-live="polite"></div>
     </div>
@@ -385,24 +414,13 @@ function build() {
   el.aiQuizBtn.addEventListener('click', () => { el.aiMenu.hidden = true; el.aiQuiz.hidden = !el.aiQuiz.hidden; if (!el.aiQuiz.hidden) paintQuiz(); });
   el.aiQuizDone.addEventListener('click', () => { el.aiQuiz.hidden = true; });
   el.aiQuizMake.addEventListener('click', () => (run.busy ? stopAll() : makeQuiz()));
-  for (const [box, key] of [[el.aiQuizScope, 'scope'], [el.aiQuizCount, 'count']]) box.addEventListener('click', (e) => {
+  el.aiQuizCount.addEventListener('click', (e) => {
     const b = e.target.closest('[data-v]');
     if (!b || run.busy) return;
-    quizOpt[key] = key === 'count' ? +b.dataset.v : b.dataset.v;
+    quizOpt.count = +b.dataset.v;
     paintQuiz();
   });
-  el.aiQuizList.addEventListener('click', (e) => {
-    const pg = e.target.closest('[data-page]');
-    if (pg) { if (+pg.dataset.page !== ctx.S.p) ctx.show(+pg.dataset.page, +pg.dataset.page > ctx.S.p ? 1 : -1); return; }
-    const o = e.target.closest('[data-opt]');
-    if (o) { answerQuiz(+o.closest('[data-q]').dataset.q, +o.dataset.opt); return; }
-    const c = e.target.closest('[data-check]');
-    if (c) { const card = c.closest('[data-q]'); answerQuiz(+card.dataset.q, card.querySelector('input').value); }
-  });
-  el.aiQuizList.addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if (e.key === 'Enter' && e.target.matches('input')) answerQuiz(+e.target.closest('[data-q]').dataset.q, e.target.value);
-  });
+  el.aiQuizOpen.addEventListener('click', () => openQuiz());
   el.aiReadAll.addEventListener('click', () => readPages(allPages(), true));
   el.aiStyle.value = prefs.style;
   el.aiStyleCustom.value = prefs.custom;
@@ -415,8 +433,7 @@ function build() {
   el.aiMenuBtn.addEventListener('click', () => { el.aiMenu.hidden = !el.aiMenu.hidden; paintUsage(); });
   el.aiKeySave.addEventListener('click', saveKey);
   el.aiKeyIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') saveKey(); });
-  el.aiScopeAll.addEventListener('click', () => startScope('all'));
-  el.aiScopeOne.addEventListener('click', () => startScope('page'));
+  el.aiScopeAll.addEventListener('click', () => startScope());
   el.aiReadStop.addEventListener('click', () => { run.stop = true; });
   el.aiReadRest.addEventListener('click', () => readPages(allPages(), true));
   el.aiReread.addEventListener('click', () => { if (run.busy) return; delete A.digest[ctx.S.p]; readPages([ctx.S.p], true); });
@@ -518,7 +535,6 @@ async function refresh() {
   paintQuiz();
   if (el.aiForm.hidden) el.aiQuote.hidden = true;
   el.aiScopeAll.querySelector('b').textContent = `전체 ${nPages()}쪽 읽기`;
-  el.aiScopeOne.querySelector('b').textContent = `이 쪽(${ctx.S.p}쪽)만 읽기`;
   if (showKey) el.aiKeyIn.focus();
   paintStatus();
   return has;
@@ -625,12 +641,12 @@ function gotModels(id, models) {
 }
 
 // ── 퀴즈: 객관식이 기본. 문서에 주관식 문제가 실려 있으면 주관식 계산 문제도 ──
-const quizOpt = { scope: 'all', count: QUIZ_COUNTS[0] };
-// 주관식 답 견주기: 둘 다 숫자면 오차 안에서, 아니면 빈칸 · 대소문자를 빼고 같은지
-function quizRight(given, answer) {
+const quizOpt = { count: QUIZ_COUNTS[0] };
+// 주관식 답 견주기: 둘 다 숫자면 오차 안에서, 아니면 빈칸 · 대소문자를 빼고 같은지. 퀴즈 쪽에도 이 함수를 그대로 넣는다
+function quizRight(given, answer, tol) {
   const num = (s) => { const m = String(s).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
   const g = num(given), w = num(answer);
-  if (g != null && w != null) return Math.abs(g - w) <= Math.max(Math.abs(w) * QUIZ_NUM_TOL, 1e-9);
+  if (g != null && w != null) return Math.abs(g - w) <= Math.max(Math.abs(w) * tol, 1e-9);
   const flat = (s) => String(s).replace(/\s+/g, '').toLowerCase();
   return !!flat(given) && flat(given) === flat(answer);
 }
@@ -651,92 +667,159 @@ function parseQuiz(text) {
 }
 async function makeQuiz() {
   if (run.busy || !ctx.S.pdf) return;
-  const path = A.path, p = ctx.S.p;
-  if (quizOpt.scope === 'page' ? !A.digest[p] : !readCount()) { if (!(await readPages([p]))) return; }
+  const path = A.path;
+  if (readCount() < nPages() && !(await readPages(allPages()))) return; // 퀴즈는 문서 전체로 낸다
   if (A.path !== path) return;
-  const pages = quizOpt.scope === 'page' ? [p] : Object.keys(A.digest).map(Number).sort((x, y) => x - y);
+  const pages = Object.keys(A.digest).map(Number).sort((x, y) => x - y);
   run.busy = true;
   run.stop = false;
   paintQuiz();
   const record = pages.map((n) => `=== ${n}쪽 ===\n${A.digest[n]}`).join('\n\n');
   const r = await call({
     model: modelOf('answer'), max_tokens: QUIZ_MAX_TOKENS, cache_control: { type: 'ephemeral' },
-    system: [{ type: 'text', text: QUIZ_SYSTEM }, { type: 'text', text: `문서: ${ctx.S.name}\n\n<문서 기록>\n${record}\n</문서 기록>` }],
-    messages: [{ role: 'user', content: `문제 ${quizOpt.count}개를 내 주세요.` + (A.quiz?.items?.length ? `\n앞에 낸 문제와 겹치지 않게 내 주세요: ${A.quiz.items.map((q) => q.q).join(' / ').slice(0, 1500)}` : '') }],
+    system: [{ type: 'text', text: QUIZ_SYSTEM }, ...mapBlock(), { type: 'text', text: `문서: ${ctx.S.name} (전체 ${nPages()}쪽)\n\n<문서 기록>\n${record}\n</문서 기록>` }],
+    messages: [{ role: 'user', content: `문서 전체에서 문제 ${quizOpt.count}개를 내 주세요.` + (A.quiz?.items?.length ? `\n앞에 낸 문제와 겹치지 않게 내 주세요: ${A.quiz.items.map((q) => q.q).join(' / ').slice(0, 2000)}` : '') }],
   });
   run.busy = false;
   if (A.path !== path) return;
   if (r.error) { paintQuiz(); showError(r.error, '퀴즈를 만들지 못했어요'); return; }
   const items = parseQuiz(r.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
   if (!items.length) { paintQuiz(); showError({ status: -2, message: r.stop_reason === 'max_tokens' ? '퀴즈가 길어서 끊겼어요. 문제 수를 줄여 다시 만들어 주세요' : '퀴즈를 읽지 못했어요. 다시 만들어 주세요' }); return; }
-  A.quiz = { items, got: {}, scope: quizOpt.scope, pages: pages.length };
+  A.quiz = { items, at: new Date().toISOString(), id: `${Date.now()}` };
   saveSoon();
   paintQuiz();
-  el.aiQuiz.scrollTop = 0;
   ctx.toast(`문제 ${items.length}개를 만들었어요`);
+  openQuiz(true);
 }
-function answerQuiz(i, given) {
-  const q = A.quiz?.items[i];
-  if (!q || i in A.quiz.got) return;
-  if (q.type === 'short' && !String(given).trim()) return;
-  A.quiz.got[i] = { given, ok: q.type === 'choice' ? given === q.answer : quizRight(given, q.answer) };
-  saveSoon();
-  paintQuiz();
-  if (Object.keys(A.quiz.got).length === A.quiz.items.length) ctx.toast(`다 풀었어요. ${A.quiz.items.length}문제 중 ${Object.values(A.quiz.got).filter((g) => g.ok).length}개 맞았어요`);
+// 기본 브라우저로 연다. fresh 면 새로 만든 파일을 쓰고, 아니면 있던 파일을(없으면 다시 써서) 연다
+async function openQuiz(fresh) {
+  if (!A.quiz?.items?.length) return;
+  let r = fresh ? { missing: true } : await host.quizOpen(A.path);
+  if (r.missing) r = await host.quizOpen(A.path, quizHtml(ctx.S.name, A.quiz));
+  if (!r.ok) ctx.toast('퀴즈를 브라우저로 열지 못했어요');
 }
 function paintQuiz() {
   if (!el.aiQuiz) return;
   el.aiQuizBtn.hidden = el.aiForm.hidden;
-  const n = readCount();
-  el.aiQuizScope.replaceChildren(...[['all', n ? `읽은 ${n}쪽` : '읽은 쪽'], ['page', `이 쪽(${ctx.S.p}쪽)`]].map(([v, t]) => { const b = h('button', quizOpt.scope === v ? 'on' : null, t); b.type = 'button'; b.dataset.v = v; return b; }));
+  const has = !!A.quiz?.items?.length;
+  el.barQuiz.hidden = !has || !ctx.S.pdf;
+  el.aiQuizHave.hidden = !has;
+  if (has) {
+    const d = A.quiz.at ? new Date(A.quiz.at) : null;
+    const short = A.quiz.items.filter((q) => q.type === 'short').length;
+    el.aiQuizInfo.textContent = `문제 ${A.quiz.items.length}개(객관식 ${A.quiz.items.length - short} · 주관식 ${short})` + (d ? ` · ${d.getMonth() + 1}월 ${d.getDate()}일에 만듦` : '');
+  }
   el.aiQuizCount.replaceChildren(...QUIZ_COUNTS.map((c) => { const b = h('button', quizOpt.count === c ? 'on' : null, `${c}문제`); b.type = 'button'; b.dataset.v = c; return b; }));
-  el.aiQuizMake.textContent = run.busy ? '만드는 중이에요 · 멈추기' : A.quiz ? '새 퀴즈 만들기' : '퀴즈 만들기';
+  el.aiQuizMake.textContent = run.busy ? '만드는 중이에요 · 멈추기' : has ? '새 퀴즈 만들기' : `전체 ${ctx.S.pdf ? nPages() : 0}쪽으로 퀴즈 만들기`;
   el.aiQuizMake.classList.toggle('busy', run.busy);
-  const items = A.quiz?.items || [], got = A.quiz?.got || {};
+}
+
+// 퀴즈 한 장(HTML): 혼자 열리고, 푼 기록은 그 브라우저에 남는다
+function quizHtml(name, quiz) {
+  const data = JSON.stringify({ name, id: quiz.id, tol: QUIZ_NUM_TOL, items: quiz.items }).replace(/</g, '\\u003c');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  return `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(name)} 퀴즈</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.css">
+<style>
+:root { --bg: #f5f6f8; --card: #fff; --ink: #16181d; --ink-2: #5d6472; --line: #e0e4ea; --accent: #0a66d6; --ok: #18794e; --ok-bg: #e3f4ea; --no: #c2362b; --no-bg: #fde8e6; --opt: #f1f3f6; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #111318; --card: #191c23; --ink: #eceef2; --ink-2: #9aa2b1; --line: #2b303a; --accent: #6cb0ff; --ok: #5fd39a; --ok-bg: #14301f; --no: #ff8f86; --no-bg: #3a1917; --opt: #232730; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 "Pretendard Variable", Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+main { max-width: 760px; margin: 0 auto; padding: 36px 18px 90px; display: flex; flex-direction: column; gap: 16px; }
+h1 { margin: 0; font-size: 26px; line-height: 1.3; letter-spacing: -0.02em; }
+.top { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px 0; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.top span { flex: 1; color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.plain { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+#list { display: flex; flex-direction: column; gap: 14px; }
+.q { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; }
+.head b { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 12px; background: var(--accent); color: #fff; font-variant-numeric: tabular-nums; }
+.head i { font-style: normal; margin-left: auto; }
+.q p { margin: 0; white-space: pre-wrap; }
+.opts { display: flex; flex-direction: column; gap: 8px; }
+.opt { text-align: left; border: 0; background: var(--opt); border-radius: 10px; padding: 11px 14px; }
+.opt:hover:not(:disabled) { outline: 2px solid var(--accent); }
+.opt:disabled { cursor: default; }
+.opt.right { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+.opt.wrong { background: var(--no-bg); color: var(--no); }
+.short { display: flex; gap: 8px; }
+.short input { flex: 1; min-width: 0; font: inherit; color: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.short input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.short button { border: 0; background: var(--accent); color: #fff; border-radius: 10px; padding: 0 18px; font-weight: 600; }
+.short button:disabled { opacity: 0.5; cursor: default; }
+.res { border-radius: 10px; padding: 11px 14px; font-size: 15px; }
+.res.ok { background: var(--ok-bg); } .res.no { background: var(--no-bg); }
+.res.ok b { color: var(--ok); } .res.no b { color: var(--no); }
+</style>
+</head>
+<body>
+<main>
+<h1>${esc(name)} 퀴즈</h1>
+<div class="top"><span id="score"></span><button class="plain" id="reset" type="button">처음부터 다시 풀기</button></div>
+<div id="list"></div>
+</main>
+<script>
+const Q = ${data};
+const KEY = 'neomgim-quiz-' + Q.id;
+${quizRight.toString()}
+let got = {};
+try { got = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+function answer(i, given) {
+  const q = Q.items[i];
+  if (i in got || (q.type === 'short' && !String(given).trim())) return;
+  got[i] = { given, ok: q.type === 'choice' ? given === q.answer : quizRight(given, q.answer, Q.tol) };
+  try { localStorage.setItem(KEY, JSON.stringify(got)); } catch (e) {}
+  paint();
+}
+function paint() {
   const done = Object.keys(got).length, right = Object.values(got).filter((g) => g.ok).length;
-  el.aiQuizScore.hidden = !items.length;
-  el.aiQuizScore.textContent = items.length ? `${items.length}문제 중 ${done}개 풀었고 ${right}개 맞았어요` : '';
-  el.aiQuizList.replaceChildren(...items.map((q, i) => {
-    const card = h('section', 'aiCard quiz');
-    card.dataset.q = i;
-    const head = h('div', 'quizHead');
-    head.append(h('b', null, `${i + 1}`), h('span', 'chipT', q.type === 'short' ? '주관식' : '객관식'));
-    if (q.page >= 1 && q.page <= nPages()) { const pg = h('button', 'pg', `${q.page}쪽`); pg.type = 'button'; pg.dataset.page = q.page; head.append(pg); }
-    card.append(head, h('p', 'quizQ', q.q));
-    const g = got[i];
+  document.getElementById('score').textContent = Q.items.length + '문제 중 ' + done + '개 풀었고 ' + right + '개 맞았어요';
+  const list = document.getElementById('list');
+  list.replaceChildren(...Q.items.map((q, i) => {
+    const card = el('section', 'q'), g = got[i];
+    const head = el('div', 'head');
+    head.append(el('b', null, i + 1), el('span', null, q.type === 'short' ? '주관식' : '객관식'));
+    if (q.page) head.append(el('i', null, q.page + '쪽'));
+    card.append(head, el('p', null, q.q));
     if (q.type === 'choice') {
-      const box = h('div', 'quizOpts');
+      const box = el('div', 'opts');
       q.options.forEach((t, k) => {
-        const b = h('button', 'quizOpt' + (g ? (k === q.answer ? ' right' : k === g.given ? ' wrong' : '') : ''), t);
-        b.type = 'button';
-        b.dataset.opt = k;
-        b.disabled = !!g;
+        const b = el('button', 'opt' + (g ? (k === q.answer ? ' right' : k === g.given ? ' wrong' : '') : ''), t);
+        b.type = 'button'; b.disabled = !!g;
+        b.addEventListener('click', () => answer(i, k));
         box.append(b);
       });
       card.append(box);
     } else {
-      const row = h('div', 'quizShort');
-      const inp = h('input', 'txt');
-      inp.id = `aiQuizIn${i}`;
-      inp.setAttribute('aria-label', '답');
-      inp.placeholder = q.unit ? `답(${q.unit})` : '답';
-      inp.autocomplete = 'off';
-      if (g) { inp.value = g.given; inp.disabled = true; }
-      const b = h('button', 'tb', '확인');
-      b.type = 'button';
-      b.dataset.check = 1;
-      b.disabled = !!g;
+      const row = el('form', 'short'), inp = el('input'), b = el('button', null, '확인');
+      inp.id = 'in' + i; inp.setAttribute('aria-label', '답'); inp.placeholder = q.unit ? '답(' + q.unit + ')' : '답'; inp.autocomplete = 'off';
+      if (g) { inp.value = g.given; inp.disabled = true; b.disabled = true; }
+      row.addEventListener('submit', (e) => { e.preventDefault(); answer(i, inp.value); });
       row.append(inp, b);
       card.append(row);
     }
     if (g) {
-      const res = h('div', 'quizRes ' + (g.ok ? 'ok' : 'no'));
-      res.append(h('b', null, g.ok ? '맞았어요' : '틀렸어요'), q.type === 'short' ? ` 정답: ${q.answer}${q.unit ? ' ' + q.unit : ''}` : '');
-      if (q.explain) res.append(h('p', null, q.explain));
+      const res = el('div', 'res ' + (g.ok ? 'ok' : 'no'));
+      res.append(el('b', null, g.ok ? '맞았어요' : '틀렸어요'));
+      if (q.type === 'short') res.append(' 정답: ' + q.answer + (q.unit ? ' ' + q.unit : ''));
+      if (q.explain) res.append(el('p', null, q.explain));
       card.append(res);
     }
     return card;
   }));
+}
+document.getElementById('reset').addEventListener('click', () => { got = {}; try { localStorage.removeItem(KEY); } catch (e) {} paint(); scrollTo(0, 0); });
+paint();
+</script>
+</body>
+</html>`;
 }
 
 // ── 선택한 글: 슬라이드에서 고른 글을 입력 칸 위에 잠깐 올려 두고 그대로 묻는다 ──
@@ -786,7 +869,7 @@ function saveSoon() {
   clearTimeout(saveT);
   const path = A.path;
   if (!path) return;
-  const snap = { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks, quiz: A.quiz };
+  const snap = { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks, quiz: A.quiz, map: A.map };
   saveT = setTimeout(() => host.aiDocSet(path, snap).catch(() => ctx.toast('AI 기록을 저장하지 못했어요. 디스크 공간을 확인해 주세요')), SAVE_MS);
 }
 function addUsage(u) {
@@ -807,6 +890,7 @@ async function onDoc() {
   A.scope = saved.scope || null;
   A.marks = saved.marks || {};
   A.quiz = saved.quiz || null;
+  A.map = saved.map || '';
   el.aiQuiz.hidden = true;
   paintQuiz();
   setQuote(null);
@@ -976,7 +1060,7 @@ async function applyMarks(p, raw) {
 function clearMarks(p, now) {
   if (p) delete A.marks[p]; else A.marks = {};
   saveSoon();
-  const saved = now && A.path ? (clearTimeout(saveT), host.aiDocSet(A.path, { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks, quiz: A.quiz })) : null; // 곧 다시 열 때는 바로 저장
+  const saved = now && A.path ? (clearTimeout(saveT), host.aiDocSet(A.path, { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks, quiz: A.quiz, map: A.map })) : null; // 곧 다시 열 때는 바로 저장
   drawMarks();
   for (const b of el.aiLog.querySelectorAll('[data-clear]')) if (!A.marks[+b.dataset.clear]) b.remove();
   return saved;
@@ -1130,7 +1214,7 @@ async function exportMarks() {
 async function digestPage(p) {
   const [image, lines] = await Promise.all([pageImage(p), pageLines(p)]);
   const text = `${p}쪽입니다. 형식대로 기록해 주세요.` + (lines ? `\n\n<추출한 글>\n${lines}\n</추출한 글>` : '\n\n(PDF 에서 추출한 글이 없습니다. 그림에서 직접 읽어 주세요.)');
-  const r = await call({ model: modelOf('digest'), max_tokens: DIGEST_MAX_TOKENS, system: DIGEST_SYSTEM, messages: [{ role: 'user', content: [image, { type: 'text', text }] }] });
+  const r = await call({ model: modelOf('digest'), max_tokens: DIGEST_MAX_TOKENS, cache_control: { type: 'ephemeral' }, system: [{ type: 'text', text: DIGEST_SYSTEM }, ...mapBlock()], messages: [{ role: 'user', content: [image, { type: 'text', text }] }] });
   if (r.error) return r;
   const out = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   if (!out) return { error: { status: -2, message: r.stop_reason === 'max_tokens' ? '모델이 생각만 하다 끝났어요. 다른 모델로 바꿔 주세요' : '모델이 빈 답을 보냈어요. 다시 하거나 다른 모델로 바꿔 주세요' } };
@@ -1141,6 +1225,36 @@ async function digestPage(p) {
 }
 
 const allPages = () => Array.from({ length: nPages() }, (_, i) => i + 1);
+
+// 문서 지도: 쪽을 읽기 전에 전체의 위계 · 쪽의 역할 · 용어를 한 번에 파악한다
+// 글이 있는 PDF 는 뽑은 글로, 스캔본은 쪽을 읽은 뒤 그 기록으로 만든다
+async function pagesText(fromDigest) {
+  const parts = [];
+  let total = 0;
+  for (const p of allPages()) {
+    let t = '';
+    if (fromDigest) t = (A.digest[p] || '').split('\n').filter((l) => /^(제목|자리|요지|중요|배치):/.test(l)).join('\n');
+    else { const { runs, h: ph } = await ctx.pageRuns(p); t = ctx.readingOrder(runs, ph).map((b) => b.map((line) => line.map((r) => r.str).join(' ')).join('\n')).join('\n'); }
+    t = t.replace(/[ \t]+/g, ' ').trim().slice(0, MAP_PAGE_CHARS);
+    if (!t) continue;
+    if (total + t.length > MAP_TOTAL_CHARS) break;
+    total += t.length;
+    parts.push(`=== ${p}쪽 ===\n${t}`);
+  }
+  return { text: parts.join('\n\n'), total };
+}
+async function makeMap(fromDigest) {
+  const { text, total } = await pagesText(fromDigest);
+  if (total < MAP_MIN_CHARS) return { skipped: true };
+  const r = await call({ model: modelOf('digest'), max_tokens: MAP_MAX_TOKENS, system: MAP_SYSTEM, messages: [{ role: 'user', content: `문서: ${ctx.S.name} (전체 ${nPages()}쪽)\n\n${text}\n\n형식대로 문서 지도를 만들어 주세요.` }] });
+  if (r.error) return r;
+  const out = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+  if (!out) return { skipped: true };
+  A.map = out;
+  saveSoon();
+  return {};
+}
+const mapBlock = () => (A.map ? [{ type: 'text', text: `<문서 지도>\n${A.map}\n</문서 지도>` }] : []);
 
 // 여러 쪽을 차례로(셋씩) 읽는다. 멈추면 읽은 데까지 남는다
 async function readPages(list, tell) {
@@ -1167,8 +1281,16 @@ async function readPages(list, tell) {
     if (done < todo.length) creepT = setTimeout(() => bar((done + Math.min(DIGEST_PARALLEL, todo.length - done) * READ_CREEP_TO) / todo.length, READ_CREEP_S * 1000, 'cubic-bezier(0.05, 0.5, 0.2, 1)'), READ_STEP_MS);
     paintStatus();
   };
+  let mapErr = null;
+  if (!A.map && todo.length > 1) { // 전체를 읽을 때: 구조부터
+    el.aiReadText.textContent = '문서 구조를 파악하는 중이에요';
+    bar(0.04, READ_CREEP_S * 1000, 'cubic-bezier(0.05, 0.5, 0.2, 1)');
+    const mr = await makeMap(false);
+    if (mr.error && !mr.error.aborted) mapErr = mr.error;
+  }
+  if (mapErr) failed = mapErr;
   paint();
-  const queue = [...todo];
+  const queue = mapErr ? [] : [...todo];
   const worker = async () => {
     while (queue.length && !run.stop && !failed && A.path === path) {
       const p = queue.shift();
@@ -1188,22 +1310,22 @@ async function readPages(list, tell) {
   setSending(false);
   paintStatus();
   if (failed) {
-    showError(failed, `${failedPage}쪽을 읽지 못했어요`);
+    showError(failed, failedPage ? `${failedPage}쪽을 읽지 못했어요` : '문서 구조를 파악하지 못했어요');
     if (failed.status === 401) { await host.aiKey('clear', null, prefs.provider); refresh(); }
     return false;
   }
+  if (!A.map && !run.stop && readCount() >= nPages() && nPages() > 1 && A.path === path) { run.busy = true; await makeMap(true); run.busy = false; paintStatus(); } // 스캔본: 읽은 기록으로 지도
   if (run.stop) ctx.toast(`읽기를 멈췄어요. ${todo.length}쪽 중 ${done}쪽을 읽었어요`);
   else if (tell) ctx.toast(readCount() >= nPages() ? `${nPages()}쪽을 모두 읽었어요` : todo.length > 1 ? `${done}쪽을 읽었어요` : `${todo[0]}쪽을 읽었어요`);
   return !run.stop;
 }
 
-async function startScope(scope) {
-  A.scope = scope;
+async function startScope() {
+  A.scope = 'all';
   saveSoon();
   await refresh();
-  const ok = await readPages(scope === 'all' ? allPages() : [ctx.S.p]);
-  if (ok) ctx.toast(scope === 'all' ? `${readCount()}쪽을 모두 읽었어요` : `${ctx.S.p}쪽을 읽었어요`);
-  if (ok) addNote(scope === 'all' ? `${readCount()}쪽을 읽어 뒀어요. 물어보세요.` : `${ctx.S.p}쪽을 읽었어요. 물어보세요.`);
+  const ok = await readPages(allPages());
+  if (ok) { ctx.toast(`${readCount()}쪽을 모두 읽었어요`); addNote(`${readCount()}쪽을 읽어 뒀어요. 물어보세요.`); }
   el.aiIn.focus();
 }
 
@@ -1299,6 +1421,7 @@ function systemBlocks() {
   const record = pages.map((p) => `=== ${p}쪽 ===\n${A.digest[p]}`).join('\n\n');
   return [
     { type: 'text', text: ANSWER_SYSTEM + styleText() },
+    ...mapBlock(),
     { type: 'text', text: `문서: ${ctx.S.name} (전체 ${nPages()}쪽, 기록된 쪽: ${pages.length}쪽)\n\n<문서 기록>\n${record}\n</문서 기록>` },
   ];
 }
@@ -1413,5 +1536,5 @@ export function initAI(context) {
   window.addEventListener('nk:doc', onDoc);
   window.addEventListener('nk:page', () => { drawMarks(); if (ctx.S.aiOpen && !el.aiScope.hidden) refresh(); });
   if (ctx.S.pdf) onDoc();
-  return { toggle, state: A, run, readPages, ask, el, prefs, setProvider, makeQuiz, answerQuiz, quizRight, parseQuiz, quizOpt, saveKey, showError, applyMarks, clearMarks, exportMarks, hasMarks: () => Object.values(A.marks).some((l) => l?.length) };
+  return { toggle, state: A, run, readPages, ask, el, prefs, setProvider, makeQuiz, openQuiz, quizHtml, quizRight, parseQuiz, quizOpt, makeMap, saveKey, showError, applyMarks, clearMarks, exportMarks, hasMarks: () => Object.values(A.marks).some((l) => l?.length) };
 }

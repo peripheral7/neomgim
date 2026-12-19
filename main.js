@@ -17,6 +17,8 @@ protocol.registerSchemesAsPrivileged([
 const userDir = () => app.getPath('userData');
 const docsDir = () => path.join(userDir(), 'docs');
 const recentFile = () => path.join(userDir(), 'recent.json');
+const libFile = () => path.join(userDir(), 'library.json');
+const SUBJECT_NAME_MAX = 40, SUBJECT_MAX = 60;
 const hashOf = (p) => crypto.createHash('sha1').update(path.resolve(p).toLowerCase()).digest('hex');
 const aiFile = (p) => path.join(docsDir(), hashOf(p) + '.ai.json');
 const ocrFile = (p) => path.join(docsDir(), hashOf(p) + '.ocr.json');
@@ -124,6 +126,7 @@ const OAI_BASE = (!app.isPackaged && process.env.NK_OAI_BASE) || 'https://api.op
 const BAZE_BASE = (!app.isPackaged && process.env.NK_BAZE_BASE) || 'https://factchat-cloud.mindlogic.ai/v1/gateway'; // 챗쿠(ChatKHU) = BAZE API Gateway
 const OAI_MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
 const AI_CHECK_MS = 12000;
+const QUIZ_HTML_MAX = 2 * 1024 * 1024;
 const AI_DETAIL_MAX = 300;
 // OpenAI 꼴로 말하는 서비스
 const OAI_KIND = {
@@ -474,6 +477,33 @@ if (!app.requestSingleInstanceLock()) {
       return list.filter((r) => fs.existsSync(r.path)).map((r) => ({ ...r, name: path.basename(r.path), dir: path.dirname(r.path) }));
     });
 
+    // 과목: 과목 목록과 파일마다의 과목. 파일 목록은 과목에 넣은 것 + 최근에 본 것
+    ipcMain.handle('lib-get', async () => {
+      const lib = await readJson(libFile(), {});
+      const recent = await readJson(recentFile(), []);
+      const subjects = Array.isArray(lib.subjects) ? lib.subjects : [], assigned = lib.files || {};
+      const files = [];
+      for (const p of new Set([...recent.map((r) => r.path), ...Object.keys(assigned)])) {
+        if (!isPdfArg(p) || !fs.existsSync(p)) continue;
+        const ai = await readJson(aiFile(p), null), doc = await readJson(docFile(p), null);
+        files.push({ path: p, name: path.basename(p), dir: path.dirname(p), subject: assigned[p]?.subject || null, read: Object.keys(ai?.digest || {}).length, quiz: !!ai?.quiz?.items?.length, page: doc?.page || 0 });
+      }
+      return { subjects, files };
+    });
+    ipcMain.handle('lib-set', async (_e, action, arg) => {
+      const lib = await readJson(libFile(), {});
+      lib.subjects = Array.isArray(lib.subjects) ? lib.subjects : [];
+      lib.files = lib.files || {};
+      const clean = (s) => String(s || '').trim().slice(0, SUBJECT_NAME_MAX);
+      if (action === 'add-subject') { const name = clean(arg); if (!name || lib.subjects.length >= SUBJECT_MAX) return false; lib.subjects.push({ id: Date.now().toString(36), name }); }
+      else if (action === 'rename-subject') { const s = lib.subjects.find((x) => x.id === arg?.id), name = clean(arg?.name); if (!s || !name) return false; s.name = name; }
+      else if (action === 'del-subject') { lib.subjects = lib.subjects.filter((x) => x.id !== arg); for (const k of Object.keys(lib.files)) if (lib.files[k].subject === arg) delete lib.files[k]; }
+      else if (action === 'assign') { if (!isPdfArg(arg?.path)) return false; if (arg.subject && lib.subjects.some((x) => x.id === arg.subject)) lib.files[arg.path] = { subject: arg.subject }; else delete lib.files[arg.path]; }
+      else return false;
+      await writeJson(libFile(), lib);
+      return true;
+    });
+
     ipcMain.handle('doc-get', (_e, p) => readJson(docFile(p), null));
     ipcMain.handle('doc-set', (_e, p, data) => writeJson(docFile(p), { ...data, path: p }));
 
@@ -491,6 +521,18 @@ if (!app.requestSingleInstanceLock()) {
     // 안내 글의 주소를 기본 브라우저로. https 만
     ipcMain.handle('open-url', (_e, url) => {
       try { const u = new URL(String(url)); if (u.protocol !== 'https:') return false; shell.openExternal(u.href); return true; } catch { return false; }
+    });
+    // 퀴즈: PDF 마다 HTML 한 장을 두고 기본 브라우저로 연다. html 이 없으면 있던 파일을 연다
+    ipcMain.handle('quiz-open', async (_e, pdfPath, html) => {
+      if (!isPdfArg(pdfPath)) return { ok: false };
+      const dir = path.join(userDir(), 'quiz'), file = path.join(dir, hashOf(pdfPath) + '.html');
+      if (typeof html === 'string') {
+        if (html.length > QUIZ_HTML_MAX) return { ok: false };
+        await fsp.mkdir(dir, { recursive: true });
+        await fsp.writeFile(file, html, 'utf8');
+      } else if (!fs.existsSync(file)) return { ok: false, missing: true };
+      const err = await shell.openPath(file);
+      return { ok: !err, file };
     });
     ipcMain.handle('ai-check', (_e, provider, key) => aiCheck(provider, key ? String(key).trim() : null));
     ipcMain.handle('ai-call', (e, id, body) => aiCall(e.sender, String(id), body));

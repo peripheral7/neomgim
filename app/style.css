@@ -268,3 +268,35 @@ body.no-anim #stage, body.no-anim #rail, body.no-anim #bar, body.no-anim .pop, b
 }
 
 body:not(.bar-on) #swatches { display: none; }
+
+/* 시작 화면: 최근 · 과목 */
+.card.wide { width: min(600px, 92vw); }
+.seg { display: inline-flex; gap: 4px; padding: 3px; margin: 30px 0 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); }
+.seg button { all: unset; padding: 6px 16px; border-radius: 7px; font-size: 13px; cursor: pointer; color: var(--fg-2); }
+.seg button.on { background: rgba(255, 255, 255, 0.16); color: var(--fg); font-weight: 600; }
+.seg button:focus-visible { outline: 2px solid var(--accent); }
+#lib { text-align: left; }
+#libAdd { display: flex; gap: 8px; margin: 0 0 12px; }
+#libAdd .txt { flex: 1; min-width: 0; }
+#libAdd .tb, .libGroup .tb, .libFile .tb { background: var(--hover); flex: none; }
+#libAdd .tb:hover, .libGroup .tb:hover, .libFile .tb:hover { background: var(--press); }
+#libList { display: flex; flex-direction: column; gap: 12px; max-height: 46vh; overflow-y: auto; padding-right: 2px; }
+#libList::-webkit-scrollbar { width: 8px; }
+#libList::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 4px; }
+.libGroup { border-radius: 14px; background: rgba(255, 255, 255, 0.05); padding: 10px 10px 8px; }
+.libGroup header { display: flex; align-items: center; gap: 8px; padding: 0 4px 6px; }
+.libGroup header b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.libGroup header span { flex: 1; color: var(--fg-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.libGroup header .txt { flex: 1; min-width: 0; height: 30px; }
+.libGroup header .tb { height: 26px; font-size: 12px; }
+.libGroup ul { list-style: none; margin: 0; padding: 0; }
+.libEmpty { margin: 0; padding: 4px 4px 6px; color: var(--fg-2); font-size: 12.5px; }
+.libFile { display: flex; align-items: center; gap: 6px; }
+.libOpen { all: unset; box-sizing: border-box; flex: 1; min-width: 0; padding: 7px 8px; border-radius: var(--r-s); cursor: pointer; }
+.libOpen:hover { background: var(--hover); }
+.libOpen:focus-visible { outline: 2px solid var(--accent); }
+.libOpen b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.libOpen small { display: block; color: var(--fg-2); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.libFile .tb { height: 28px; font-size: 12px; }
+.libMove { flex: none; max-width: 120px; height: 28px; padding: 0 6px; border-radius: var(--r-s); border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.3); color: var(--fg); font: inherit; font-size: 12px; outline: none; }
+.libMove:focus { border-color: var(--accent); }
