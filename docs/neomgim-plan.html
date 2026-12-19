@@ -71,7 +71,7 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 <main>
 <header>
   <h1>넘김 방식과 할 일</h1>
-  <p>0.7.1 기준 · 2026-12-18</p>
+  <p>0.8.0 기준 · 2026-12-19</p>
 </header>
 
 <nav aria-label="절">
@@ -213,7 +213,7 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   <div class="scroll"><table>
     <thead><tr><th>한도</th><th>지금 값</th><th>닿으면 생기는 일</th></tr></thead>
     <tbody>
-      <tr><td>쪽을 읽어 적는 기록</td><td class="num">6,000 토큰</td><td>기록이 중간에 끊깁니다. 끊기면 그 쪽의 글 전체를 붙여 둡니다.</td></tr>
+      <tr><td>쪽을 읽어 적는 기록</td><td class="num">16,000 토큰</td><td>기록이 중간에 끊깁니다. 끊기면 그 쪽의 글 전체를 붙여 둡니다.</td></tr>
       <tr><td>답 한 번</td><td class="num">4,000 토큰</td><td>답이 끊기고 「이어서」라고 물으라고 알립니다.</td></tr>
       <tr><td>보내는 대화</td><td class="num">최근 12번</td><td>그보다 앞선 대화는 모델이 기억하지 못합니다. 화면에는 남습니다.</td></tr>
       <tr><td>보내는 문서 기록</td><td class="num">한도 없음</td><td>읽은 쪽 전부를 매번 보냅니다.</td></tr>
@@ -221,6 +221,7 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   </table></div>
 
   <h3>읽는 토큰 한도를 없애면</h3>
+  <p>사용자 정함(2026-12-19): 없애지 않고 6,000 에서 16,000 으로 올렸습니다. 아래는 그때 견준 내용입니다.</p>
   <div class="two">
     <div class="box"><h4>좋은 점</h4><ul>
       <li>글이 아주 많은 쪽도 기록이 끊기지 않습니다.</li>
@@ -233,7 +234,7 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
       <li>출력 한도는 필수 값이라 「없음」으로 둘 수 없고, 모델의 최대값(128,000)을 넣는 방식이 됩니다.</li>
     </ul></div>
   </div>
-  <p class="pick"><b>제안</b> 없애지 않고 16,000 으로 올립니다. 지금의 2.7배이고, 슬라이드 한 장을 적는 데는 남는 길이입니다. 오작동이 나도 그 쪽의 값이 Sonnet 기준 약 0.16달러에서 멈춥니다.</p>
+  <p class="pick"><b>정한 값</b> 16,000 입니다. 앞 값의 2.7배이고, 슬라이드 한 장을 적는 데는 남는 길이입니다. 오작동이 나도 그 쪽의 값이 Sonnet 기준 약 0.16달러에서 멈춥니다.</p>
 </section>
 
 <section id="reading">
@@ -328,8 +329,8 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
       <tr><td>맥용 켜 보기</td><td>0.7.1 맥용을 실제 맥에서 엽니다. 화면, 글자 인식, 키 저장, 파일 더블클릭을 확인합니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
       <tr><td>실제 API 로 묻기</td><td>Claude · 챗쿠 · OpenAI 모두 가짜 서버로만 시험했습니다. 실제 키로 읽기와 질문을 한 번씩 해 봅니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
       <tr><td>전체를 먼저 파악하고 읽기</td><td>3절의 바꿀 방식입니다. 「이 쪽만 읽기」를 없애고 문서 지도를 만듭니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
-      <tr><td>읽는 토큰 한도</td><td>6,000 에서 16,000 으로 올릴지, 없앨지 정합니다. 2절에 장단이 있습니다.</td><td>사용자</td><td><span class="chip wait">정할 것</span></td></tr>
-      <tr><td>퀴즈 생성</td><td>요청이 중간에 끊겨 내용을 받지 못했습니다.</td><td>사용자</td><td><span class="chip wait">내용 확인</span></td></tr>
+      <tr><td>읽는 토큰 한도</td><td>6,000 에서 16,000 으로 올렸습니다(0.8.0).</td><td>개발</td><td><span class="chip ok">적용</span></td></tr>
+      <tr><td>퀴즈 생성</td><td>읽은 기록으로 문제를 냅니다. 객관식이 기본이고, 문서에 주관식 문제나 예제가 실려 있으면 주관식 계산 문제도 냅니다(0.8.0). 실제 모델이 낸 문제의 질은 아직 보지 못했습니다.</td><td>개발</td><td><span class="chip ok">적용</span></td></tr>
       <tr><td>마우스로 글 고르기 확인</td><td>끌어서 고르는 동작은 시험 도구에서 재현되지 않았습니다. 실제로 끌어 보고 튀는 곳이 있는지 봅니다.</td><td>사용자</td><td><span class="chip todo">할 일</span></td></tr>
       <tr><td>표 가려 읽기</td><td>1절의 한계입니다. 표의 행과 열을 가려 읽는 순서에 넣습니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>
       <tr><td>PDF 구조 정보 쓰기</td><td>PDF 에 든 제목 · 목록 · 읽는 순서 표시가 있으면 먼저 씁니다.</td><td>개발</td><td><span class="chip todo">할 일</span></td></tr>

@@ -39,6 +39,23 @@ const STEP_MIN_MS = 900; // 「확인하는 중」「읽는 중」이 번쩍 지
 const DONE_SHOW_MS = 800; // 「확인했어요」를 보여 주는 시간
 const READ_STEP_MS = 500, READ_CREEP_S = 14, READ_CREEP_TO = 0.85, READ_FULL_MS = 550; // 읽기 막대: 끝난 만큼은 빨리, 읽는 중인 몫은 길게 한 번에
 const PREFS_V = 2;
+const QUIZ_MAX_TOKENS = 8000;
+const QUIZ_COUNTS = [5, 10];
+const QUIZ_NUM_TOL = 0.01; // 주관식 숫자 답: 이 비율 안이면 맞음
+const QUIZ_SYSTEM = `당신은 강의 슬라이드로 복습 퀴즈를 내는 조교입니다. 아래 <문서 기록>만으로 문제를 냅니다.
+
+문제 내는 법:
+- 기본은 객관식(보기 4개, 정답 1개)입니다.
+- 외워야 할 낱말 맞히기보다, 이 자료에서 정말 중요한 개념 · 관계 · 이유를 묻습니다. 꼬리말이나 장식 같은 부수 내용은 내지 않습니다.
+- 오답 보기는 학생이 실제로 헷갈리는 생각에서 만듭니다. 한눈에 틀린 보기는 쓰지 않습니다. 정답의 자리는 문제마다 섞습니다.
+- 계산 문제: 문서에 풀어서 답을 적는 주관식 문제나 예제가 실려 있으면, 같은 꼴로 숫자를 바꾼 주관식 계산 문제를 낼 수 있습니다. 문서에 그런 문제가 없으면 계산도 객관식으로 냅니다.
+- 주관식의 답은 숫자 하나나 짧은 낱말 하나로 떨어지게 냅니다. 숫자는 단위를 unit 에 따로 적습니다.
+- 문제마다 근거가 된 쪽 번호와, 왜 그것이 답인지 두세 문장의 풀이를 적습니다. 계산은 식과 넣는 숫자를 보여 줍니다.
+- 한국어 해요체로 씁니다. 수식은 일반 글자로 적습니다.
+
+출력은 아래 꼴의 JSON 하나뿐입니다. 앞뒤에 다른 글이나 코드 울타리를 붙이지 않습니다.
+{"questions":[{"type":"choice","page":3,"q":"문제","options":["보기1","보기2","보기3","보기4"],"answer":0,"explain":"풀이"},{"type":"short","page":5,"q":"문제","answer":"863.84","unit":"원","explain":"풀이"}]}
+answer 는 choice 에서 정답 보기의 번호(0부터), short 에서 정답 글입니다.`;
 const KEY_MIN = 20; // 이보다 짧으면 덜 복사된 키
 const MODEL_RE = /^[A-Za-z0-9._:\/-]{1,80}$/;
 // 이름을 적어 넣는 서비스의 모델 설정 칸 → prefs 열쇠 · 기본값 · 미리 보여 줄 목록
@@ -50,7 +67,7 @@ const ANSWER_MODEL = 'claude-sonnet-5-5';
 const DIGEST_MODEL = 'claude-sonnet-5-5'; // 읽은 기록이 모든 답의 바탕이라 정확한 쪽으로 @user
 const IMG_LONG_EDGE = 1288; // 보내는 슬라이드 그림 긴 변(px) = 28px 조각 46개
 const IMG_QUALITY = 0.85;
-const DIGEST_MAX_TOKENS = 6000; // 글이 많은 쪽도 끝까지
+const DIGEST_MAX_TOKENS = 16000; // 글이 많은 쪽도 끝까지(main 의 상한과 같음) @user
 const ANSWER_MAX_TOKENS = 4000;
 const DIGEST_PARALLEL = 3;
 const RETRY_WAITS_MS = [2000, 6000];
@@ -159,7 +176,7 @@ const ANNOTATE_TOOL = {
 
 let ctx = null; // 뷰어가 내주는 것
 let host = null;
-const A = { path: null, digest: {}, chat: [], usage: { in: 0, out: 0 }, scope: null, marks: {} };
+const A = { path: null, digest: {}, chat: [], usage: { in: 0, out: 0 }, scope: null, marks: {}, quiz: null };
 const prefs = { provider: 'claude', answer: ANSWER_MODEL, digest: DIGEST_MODEL, oaAnswer: OA_ANSWER_MODEL, oaDigest: OA_DIGEST_MODEL, bzAnswer: 'claude-sonnet-5-5', bzDigest: 'claude-sonnet-5-5', bzModels: [], style: 'short', custom: '', v: PREFS_V };
 const savePrefs = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 const provider = () => PROVIDERS.find((p) => p.id === prefs.provider) || PROVIDERS[0];
@@ -206,6 +223,7 @@ function build() {
       <b>AI에게 묻기</b>
       <span id="aiStatus"></span>
       <button class="tb" id="aiReadAll" hidden></button>
+      <button class="tb" id="aiQuizBtn">퀴즈</button>
       <button class="ib" id="aiMenuBtn" data-tip="설정" aria-label="AI 설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
       <button class="ib" id="aiClose" data-tip="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </header>
@@ -236,6 +254,16 @@ function build() {
         <h4>표시와 대화</h4>
         <div class="aiBtns"><button class="tb" id="aiMarksClear">이 쪽 표시 지우기</button><button class="tb" id="aiMarksClearAll">모든 표시 지우기</button><button class="tb danger" id="aiClear">대화 지우기</button></div>
       </section>
+    </div>
+    <div id="aiQuiz" hidden>
+      <div class="aiMenuHead"><b>퀴즈</b><button class="tb" id="aiQuizDone">닫기</button></div>
+      <section class="aiCard" id="aiQuizSetup">
+        <div class="aiRow"><span>범위</span><div class="aiChips" id="aiQuizScope" role="group" aria-label="범위"></div></div>
+        <div class="aiRow"><span>문제 수</span><div class="aiChips" id="aiQuizCount" role="group" aria-label="문제 수"></div></div>
+        <button class="primary" id="aiQuizMake">퀴즈 만들기</button>
+      </section>
+      <div id="aiQuizScore" hidden></div>
+      <div id="aiQuizList"></div>
     </div>
     <div id="aiBody">
       <section id="aiKey" hidden>
@@ -354,6 +382,27 @@ function build() {
     else ctx.toast(`답변 형식: ${STYLES.find((s) => s.id === prefs.style).name}`);
   });
   el.aiMenuDone.addEventListener('click', () => { el.aiMenu.hidden = true; });
+  el.aiQuizBtn.addEventListener('click', () => { el.aiMenu.hidden = true; el.aiQuiz.hidden = !el.aiQuiz.hidden; if (!el.aiQuiz.hidden) paintQuiz(); });
+  el.aiQuizDone.addEventListener('click', () => { el.aiQuiz.hidden = true; });
+  el.aiQuizMake.addEventListener('click', () => (run.busy ? stopAll() : makeQuiz()));
+  for (const [box, key] of [[el.aiQuizScope, 'scope'], [el.aiQuizCount, 'count']]) box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-v]');
+    if (!b || run.busy) return;
+    quizOpt[key] = key === 'count' ? +b.dataset.v : b.dataset.v;
+    paintQuiz();
+  });
+  el.aiQuizList.addEventListener('click', (e) => {
+    const pg = e.target.closest('[data-page]');
+    if (pg) { if (+pg.dataset.page !== ctx.S.p) ctx.show(+pg.dataset.page, +pg.dataset.page > ctx.S.p ? 1 : -1); return; }
+    const o = e.target.closest('[data-opt]');
+    if (o) { answerQuiz(+o.closest('[data-q]').dataset.q, +o.dataset.opt); return; }
+    const c = e.target.closest('[data-check]');
+    if (c) { const card = c.closest('[data-q]'); answerQuiz(+card.dataset.q, card.querySelector('input').value); }
+  });
+  el.aiQuizList.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && e.target.matches('input')) answerQuiz(+e.target.closest('[data-q]').dataset.q, e.target.value);
+  });
   el.aiReadAll.addEventListener('click', () => readPages(allPages(), true));
   el.aiStyle.value = prefs.style;
   el.aiStyleCustom.value = prefs.custom;
@@ -402,6 +451,7 @@ function build() {
   // 설정이 열린 채 다른 곳을 누르면 닫는다
   document.addEventListener('pointerdown', (e) => {
     if (!el.aiMenu.hidden && !e.target.closest('#aiMenu, #aiMenuBtn')) el.aiMenu.hidden = true;
+    if (!el.aiQuiz.hidden && e.target.closest('#aiMenuBtn, #aiReadAll')) el.aiQuiz.hidden = true;
   }, true);
   panel.addEventListener('click', async (e) => {
     const l = e.target.closest('[data-url]');
@@ -464,6 +514,8 @@ async function refresh() {
   el.aiLog.hidden = showKey || needScope;
   el.aiForm.hidden = showKey || needScope;
   el.aiQuickStyle.hidden = el.aiForm.hidden;
+  if (el.aiForm.hidden) el.aiQuiz.hidden = true;
+  paintQuiz();
   if (el.aiForm.hidden) el.aiQuote.hidden = true;
   el.aiScopeAll.querySelector('b').textContent = `전체 ${nPages()}쪽 읽기`;
   el.aiScopeOne.querySelector('b').textContent = `이 쪽(${ctx.S.p}쪽)만 읽기`;
@@ -572,6 +624,121 @@ function gotModels(id, models) {
   }
 }
 
+// ── 퀴즈: 객관식이 기본. 문서에 주관식 문제가 실려 있으면 주관식 계산 문제도 ──
+const quizOpt = { scope: 'all', count: QUIZ_COUNTS[0] };
+// 주관식 답 견주기: 둘 다 숫자면 오차 안에서, 아니면 빈칸 · 대소문자를 빼고 같은지
+function quizRight(given, answer) {
+  const num = (s) => { const m = String(s).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
+  const g = num(given), w = num(answer);
+  if (g != null && w != null) return Math.abs(g - w) <= Math.max(Math.abs(w) * QUIZ_NUM_TOL, 1e-9);
+  const flat = (s) => String(s).replace(/\s+/g, '').toLowerCase();
+  return !!flat(given) && flat(given) === flat(answer);
+}
+// 모델의 글에서 JSON 을 꺼내 쓸 수 있는 문제만 고른다
+function parseQuiz(text) {
+  const s = text.indexOf('{'), e = text.lastIndexOf('}');
+  if (s < 0 || e <= s) return [];
+  let j;
+  try { j = JSON.parse(text.slice(s, e + 1)); } catch { return []; }
+  const out = [];
+  for (const q of Array.isArray(j.questions) ? j.questions : []) {
+    const base = { q: String(q.q || '').trim(), page: Math.round(q.page) || 0, explain: String(q.explain || '').trim() };
+    if (!base.q) continue;
+    if (q.type === 'short' && String(q.answer ?? '').trim()) out.push({ ...base, type: 'short', answer: String(q.answer).trim(), unit: String(q.unit || '').trim() });
+    else if (Array.isArray(q.options) && q.options.length >= 2 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length) out.push({ ...base, type: 'choice', options: q.options.slice(0, 5).map(String), answer: q.answer });
+  }
+  return out;
+}
+async function makeQuiz() {
+  if (run.busy || !ctx.S.pdf) return;
+  const path = A.path, p = ctx.S.p;
+  if (quizOpt.scope === 'page' ? !A.digest[p] : !readCount()) { if (!(await readPages([p]))) return; }
+  if (A.path !== path) return;
+  const pages = quizOpt.scope === 'page' ? [p] : Object.keys(A.digest).map(Number).sort((x, y) => x - y);
+  run.busy = true;
+  run.stop = false;
+  paintQuiz();
+  const record = pages.map((n) => `=== ${n}쪽 ===\n${A.digest[n]}`).join('\n\n');
+  const r = await call({
+    model: modelOf('answer'), max_tokens: QUIZ_MAX_TOKENS, cache_control: { type: 'ephemeral' },
+    system: [{ type: 'text', text: QUIZ_SYSTEM }, { type: 'text', text: `문서: ${ctx.S.name}\n\n<문서 기록>\n${record}\n</문서 기록>` }],
+    messages: [{ role: 'user', content: `문제 ${quizOpt.count}개를 내 주세요.` + (A.quiz?.items?.length ? `\n앞에 낸 문제와 겹치지 않게 내 주세요: ${A.quiz.items.map((q) => q.q).join(' / ').slice(0, 1500)}` : '') }],
+  });
+  run.busy = false;
+  if (A.path !== path) return;
+  if (r.error) { paintQuiz(); showError(r.error, '퀴즈를 만들지 못했어요'); return; }
+  const items = parseQuiz(r.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
+  if (!items.length) { paintQuiz(); showError({ status: -2, message: r.stop_reason === 'max_tokens' ? '퀴즈가 길어서 끊겼어요. 문제 수를 줄여 다시 만들어 주세요' : '퀴즈를 읽지 못했어요. 다시 만들어 주세요' }); return; }
+  A.quiz = { items, got: {}, scope: quizOpt.scope, pages: pages.length };
+  saveSoon();
+  paintQuiz();
+  el.aiQuiz.scrollTop = 0;
+  ctx.toast(`문제 ${items.length}개를 만들었어요`);
+}
+function answerQuiz(i, given) {
+  const q = A.quiz?.items[i];
+  if (!q || i in A.quiz.got) return;
+  if (q.type === 'short' && !String(given).trim()) return;
+  A.quiz.got[i] = { given, ok: q.type === 'choice' ? given === q.answer : quizRight(given, q.answer) };
+  saveSoon();
+  paintQuiz();
+  if (Object.keys(A.quiz.got).length === A.quiz.items.length) ctx.toast(`다 풀었어요. ${A.quiz.items.length}문제 중 ${Object.values(A.quiz.got).filter((g) => g.ok).length}개 맞았어요`);
+}
+function paintQuiz() {
+  if (!el.aiQuiz) return;
+  el.aiQuizBtn.hidden = el.aiForm.hidden;
+  const n = readCount();
+  el.aiQuizScope.replaceChildren(...[['all', n ? `읽은 ${n}쪽` : '읽은 쪽'], ['page', `이 쪽(${ctx.S.p}쪽)`]].map(([v, t]) => { const b = h('button', quizOpt.scope === v ? 'on' : null, t); b.type = 'button'; b.dataset.v = v; return b; }));
+  el.aiQuizCount.replaceChildren(...QUIZ_COUNTS.map((c) => { const b = h('button', quizOpt.count === c ? 'on' : null, `${c}문제`); b.type = 'button'; b.dataset.v = c; return b; }));
+  el.aiQuizMake.textContent = run.busy ? '만드는 중이에요 · 멈추기' : A.quiz ? '새 퀴즈 만들기' : '퀴즈 만들기';
+  el.aiQuizMake.classList.toggle('busy', run.busy);
+  const items = A.quiz?.items || [], got = A.quiz?.got || {};
+  const done = Object.keys(got).length, right = Object.values(got).filter((g) => g.ok).length;
+  el.aiQuizScore.hidden = !items.length;
+  el.aiQuizScore.textContent = items.length ? `${items.length}문제 중 ${done}개 풀었고 ${right}개 맞았어요` : '';
+  el.aiQuizList.replaceChildren(...items.map((q, i) => {
+    const card = h('section', 'aiCard quiz');
+    card.dataset.q = i;
+    const head = h('div', 'quizHead');
+    head.append(h('b', null, `${i + 1}`), h('span', 'chipT', q.type === 'short' ? '주관식' : '객관식'));
+    if (q.page >= 1 && q.page <= nPages()) { const pg = h('button', 'pg', `${q.page}쪽`); pg.type = 'button'; pg.dataset.page = q.page; head.append(pg); }
+    card.append(head, h('p', 'quizQ', q.q));
+    const g = got[i];
+    if (q.type === 'choice') {
+      const box = h('div', 'quizOpts');
+      q.options.forEach((t, k) => {
+        const b = h('button', 'quizOpt' + (g ? (k === q.answer ? ' right' : k === g.given ? ' wrong' : '') : ''), t);
+        b.type = 'button';
+        b.dataset.opt = k;
+        b.disabled = !!g;
+        box.append(b);
+      });
+      card.append(box);
+    } else {
+      const row = h('div', 'quizShort');
+      const inp = h('input', 'txt');
+      inp.id = `aiQuizIn${i}`;
+      inp.setAttribute('aria-label', '답');
+      inp.placeholder = q.unit ? `답(${q.unit})` : '답';
+      inp.autocomplete = 'off';
+      if (g) { inp.value = g.given; inp.disabled = true; }
+      const b = h('button', 'tb', '확인');
+      b.type = 'button';
+      b.dataset.check = 1;
+      b.disabled = !!g;
+      row.append(inp, b);
+      card.append(row);
+    }
+    if (g) {
+      const res = h('div', 'quizRes ' + (g.ok ? 'ok' : 'no'));
+      res.append(h('b', null, g.ok ? '맞았어요' : '틀렸어요'), q.type === 'short' ? ` 정답: ${q.answer}${q.unit ? ' ' + q.unit : ''}` : '');
+      if (q.explain) res.append(h('p', null, q.explain));
+      card.append(res);
+    }
+    return card;
+  }));
+}
+
 // ── 선택한 글: 슬라이드에서 고른 글을 입력 칸 위에 잠깐 올려 두고 그대로 묻는다 ──
 let quote = null; // {text, p}
 let forceKey = false; // 키가 있어도 키 넣는 화면을 보임(키 바꾸기)
@@ -619,7 +786,7 @@ function saveSoon() {
   clearTimeout(saveT);
   const path = A.path;
   if (!path) return;
-  const snap = { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks };
+  const snap = { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks, quiz: A.quiz };
   saveT = setTimeout(() => host.aiDocSet(path, snap).catch(() => ctx.toast('AI 기록을 저장하지 못했어요. 디스크 공간을 확인해 주세요')), SAVE_MS);
 }
 function addUsage(u) {
@@ -639,6 +806,9 @@ async function onDoc() {
   A.usage = saved.usage || { in: 0, out: 0 };
   A.scope = saved.scope || null;
   A.marks = saved.marks || {};
+  A.quiz = saved.quiz || null;
+  el.aiQuiz.hidden = true;
+  paintQuiz();
   setQuote(null);
   drawMarks();
   el.aiLog.replaceChildren();
@@ -806,7 +976,7 @@ async function applyMarks(p, raw) {
 function clearMarks(p, now) {
   if (p) delete A.marks[p]; else A.marks = {};
   saveSoon();
-  const saved = now && A.path ? (clearTimeout(saveT), host.aiDocSet(A.path, { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks })) : null; // 곧 다시 열 때는 바로 저장
+  const saved = now && A.path ? (clearTimeout(saveT), host.aiDocSet(A.path, { digest: A.digest, chat: A.chat, usage: A.usage, scope: A.scope, marks: A.marks, quiz: A.quiz })) : null; // 곧 다시 열 때는 바로 저장
   drawMarks();
   for (const b of el.aiLog.querySelectorAll('[data-clear]')) if (!A.marks[+b.dataset.clear]) b.remove();
   return saved;
@@ -1243,5 +1413,5 @@ export function initAI(context) {
   window.addEventListener('nk:doc', onDoc);
   window.addEventListener('nk:page', () => { drawMarks(); if (ctx.S.aiOpen && !el.aiScope.hidden) refresh(); });
   if (ctx.S.pdf) onDoc();
-  return { toggle, state: A, run, readPages, ask, el, prefs, setProvider, saveKey, showError, applyMarks, clearMarks, exportMarks, hasMarks: () => Object.values(A.marks).some((l) => l?.length) };
+  return { toggle, state: A, run, readPages, ask, el, prefs, setProvider, makeQuiz, answerQuiz, quizRight, parseQuiz, quizOpt, saveKey, showError, applyMarks, clearMarks, exportMarks, hasMarks: () => Object.values(A.marks).some((l) => l?.length) };
 }
