@@ -34,5 +34,12 @@
   --z-pop: 40;
   --z-over: 50;
   --blur: blur(28px) saturate(180%);
+  --scrim: rgba(0, 0, 0, 0.45);
+  /* 파일 종류 표 */
+  --kind-pdf: #ff6961;
+  --kind-word: #5ea2ff;
+  --kind-hwp: #3fd0c9;
+  --kind-image: #c9a7ff;
+  --ok: #30d158;
   color-scheme: dark;
 }

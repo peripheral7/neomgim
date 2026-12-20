@@ -22,6 +22,13 @@ contextBridge.exposeInMainWorld('host', {
   aiDocSet: (p, data) => ipcRenderer.invoke('ai-doc-set', p, data),
   saveMarked: (p, payload, overwrite) => ipcRenderer.invoke('save-marked', p, payload, !!overwrite),
   win: (action, arg) => ipcRenderer.invoke('win', action, arg),
+  convCaps: () => ipcRenderer.invoke('conv-caps'),
+  convPick: () => ipcRenderer.invoke('conv-pick'),
+  convFile: (src, target) => ipcRenderer.invoke('conv-file', src, target),
+  convMerge: (files) => ipcRenderer.invoke('conv-merge', files),
+  convView: (src) => ipcRenderer.invoke('conv-view', src),
+  convShow: (p) => ipcRenderer.invoke('conv-show', p),
+  convOpenExt: (p) => ipcRenderer.invoke('conv-open-ext', p),
   pathOf: (file) => webUtils.getPathForFile(file),
   // 돌려주는 함수를 부르면 그만 듣는다
   on: (ch, fn) => {

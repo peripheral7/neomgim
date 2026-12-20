@@ -561,6 +561,31 @@ if (!app.requestSingleInstanceLock()) {
       return { path: r.filePath };
     });
 
+    // 합치기 · 바꾸기
+    const conv = require('./convert');
+    const convErr = (e) => ({ error: e.code ? e.message : '바꾸지 못했어요', code: e.code || 'error', file: e.file || null });
+    const convSafe = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { if (!e.code) console.error('conv', e); return convErr(e); } };
+    ipcMain.handle('conv-caps', () => conv.caps());
+    ipcMain.handle('conv-pick', async (e) => {
+      const r = await dialog.showOpenDialog(winOf(e), {
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: '문서 · 그림', extensions: conv.ALL_EXTS }, { name: 'PDF', extensions: ['pdf'] }, { name: 'Word', extensions: conv.KINDS.word }, { name: '한글', extensions: conv.KINDS.hwp }],
+      });
+      return r.canceled ? [] : r.filePaths;
+    });
+    ipcMain.handle('conv-file', convSafe(async (_e, src, target) => ({ out: await conv.convertFile(src, target) })));
+    ipcMain.handle('conv-merge', convSafe(async (e, files) => {
+      const first = Array.isArray(files) && typeof files[0] === 'string' ? files[0] : '';
+      const base = path.join(path.dirname(first) || app.getPath('documents'), path.basename(first, path.extname(first)) + ' 외 합침.pdf');
+      const r = await dialog.showSaveDialog(winOf(e), { defaultPath: base, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+      if (r.canceled || !r.filePath) return { canceled: true };
+      if (files.some((f) => path.resolve(f).toLowerCase() === path.resolve(r.filePath).toLowerCase())) return { error: '넣은 파일과 다른 이름으로 저장해 주세요', code: 'same' };
+      return { out: await conv.mergeFiles(files, r.filePath) };
+    }));
+    ipcMain.handle('conv-view', convSafe(async (_e, src) => ({ pdf: await conv.viewPdf(src, path.join(userDir(), 'converted')) })));
+    ipcMain.handle('conv-show', (_e, p) => { if (typeof p === 'string' && conv.kindOf(p) && fs.existsSync(p)) shell.showItemInFolder(p); });
+    ipcMain.handle('conv-open-ext', async (_e, p) => (typeof p === 'string' && conv.kindOf(p) && fs.existsSync(p) ? !(await shell.openPath(p)) : false));
+
     ipcMain.handle('win', (e, action, arg) => {
       const w = winOf(e);
       if (!w) return;

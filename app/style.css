@@ -300,3 +300,82 @@ body:not(.bar-on) #swatches { display: none; }
 .libFile .tb { height: 28px; font-size: 12px; }
 .libMove { flex: none; max-width: 120px; height: 28px; padding: 0 6px; border-radius: var(--r-s); border: 1px solid var(--glass-edge); background: rgba(0, 0, 0, 0.3); color: var(--fg); font: inherit; font-size: 12px; outline: none; }
 .libMove:focus { border-color: var(--accent); }
+
+/* ── 합치기 · 바꾸기 ── */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.startBtns { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.second {
+  border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--hover); color: var(--fg); font-weight: 600; font-size: 15px;
+  padding: 10px 22px; cursor: pointer; transition: scale 100ms ease-out, background-color 120ms ease;
+}
+.second:hover { background: var(--press); }
+.second:active { scale: 0.97; }
+.second:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#conv { --cv-top: max(calc(var(--bar-h) + 64px), 12vh); position: fixed; inset: 0; z-index: var(--z-pop); display: grid; justify-items: center; align-items: start; padding-top: var(--cv-top); background: var(--scrim); animation: cv-fade var(--t-fade) ease; }
+@keyframes cv-fade { from { opacity: 0; } }
+.cvSheet {
+  position: relative; width: min(600px, 92vw); max-height: min(640px, calc(100vh - var(--cv-top) - 24px)); outline: none;
+  display: flex; flex-direction: column; border-radius: var(--r-l); border: 1px solid var(--glass-edge);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55); animation: pop-in 240ms var(--ease);
+}
+.cvSheet::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--glass-heavy); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.cvHead { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
+.cvHead .seg { margin: 0; }
+.cvBody { position: relative; flex: 1; min-height: 190px; overflow-y: auto; margin: 0 12px; border-radius: var(--r-m); background: rgba(255, 255, 255, 0.04); outline: 1.5px dashed transparent; outline-offset: -1.5px; transition: outline-color var(--t-fade) ease, background-color var(--t-fade) ease; }
+.cvBody.over { outline-color: var(--accent); background: rgba(10, 132, 255, 0.08); }
+.cvBody::-webkit-scrollbar { width: 8px; }
+.cvBody::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 4px; }
+#cvList { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+#cvList:empty { display: none; }
+.cvEmpty { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; color: var(--fg-2); pointer-events: none; }
+.cvEmpty b { color: var(--fg); font-size: 15px; font-weight: 600; }
+.cvEmpty span { font-size: 12.5px; }
+.cvRow {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 6px 6px 8px; border-radius: var(--r-s);
+  background: transparent; transition: background-color 120ms ease;
+}
+.cvRow:hover { background: var(--hover); }
+#conv.merge .cvRow { cursor: grab; }
+.cvRow.lift { background: var(--press); cursor: grabbing; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); position: relative; z-index: 1; }
+.cvNo { width: 18px; flex: none; text-align: right; color: var(--fg-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+#conv:not(.merge) .cvNo { display: none; }
+.cvKind {
+  flex: none; width: 44px; height: 24px; display: grid; place-items: center; border-radius: 6px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--k); background: color-mix(in srgb, var(--k) 16%, transparent);
+}
+.cvKind[data-k="pdf"] { --k: var(--kind-pdf); }
+.cvKind[data-k="word"] { --k: var(--kind-word); }
+.cvKind[data-k="hwp"] { --k: var(--kind-hwp); }
+.cvKind[data-k="image"] { --k: var(--kind-image); }
+.cvName { flex: 1; min-width: 0; }
+.cvName b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cvName small { display: block; color: var(--fg-2); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cvState { flex: none; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fg-2); }
+.cvState .tb { height: 28px; font-size: 12px; background: var(--hover); }
+.cvState .tb:hover { background: var(--press); }
+.cvState.err { color: var(--danger); max-width: 210px; text-align: right; }
+.cvState.ok::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 4px; }
+.cvState.busy::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--fg-2); border-top-color: transparent; animation: cv-spin 0.8s linear infinite; }
+@keyframes cv-spin { to { rotate: 1turn; } }
+.cvRow .ib { width: 28px; height: 28px; flex: none; }
+.cvRow .ib svg { width: 14px; height: 14px; }
+.cvTargets { display: flex; align-items: center; gap: 12px; padding: 12px 16px 0; }
+#conv.merge .cvTargets { display: none; }
+.cvLabel { color: var(--fg-2); font-size: 12.5px; flex: none; }
+.cvChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cvChips button {
+  all: unset; padding: 6px 12px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  border: 1px solid var(--glass-edge); color: var(--fg-2); transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.cvChips button:hover { background: var(--hover); color: var(--fg); }
+.cvChips button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.cvChips button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cvChips button:disabled { opacity: 0.35; pointer-events: none; }
+.cvNote { margin: 10px 16px 0; font-size: 12.5px; color: var(--fg-2); line-height: 1.5; }
+.cvFoot { display: flex; align-items: center; gap: 6px; padding: 14px 12px 12px 12px; }
+.cvFoot .tb { background: var(--hover); }
+.cvFoot .tb:hover { background: var(--press); }
+.cvFoot .primary { padding: 9px 24px; font-size: 14px; }
+.primary:disabled { opacity: 0.4; pointer-events: none; }
+body.no-anim #conv, body.no-anim .cvSheet { animation: none !important; }
+@media (prefers-reduced-transparency: reduce) { .cvSheet::before { background: #1c1c1f; -webkit-backdrop-filter: none; backdrop-filter: none; } }

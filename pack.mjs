@@ -27,7 +27,7 @@ if (!appOnly) {
 fs.rmSync(appDir, { recursive: true, force: true });
 fs.mkdirSync(appDir, { recursive: true });
 fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({ name: pkg.name, productName: pkg.productName, version: pkg.version, main: pkg.main }, null, 2));
-for (const f of ['main.js', 'preload.js', 'app', 'tessdata']) cp(f);
+for (const f of ['main.js', 'preload.js', 'convert.js', 'app', 'tessdata']) cp(f);
 for (const f of ['tesseract.js/dist/tesseract.esm.min.js', 'tesseract.js/dist/worker.min.js', 'tesseract.js/LICENSE.md', 'tesseract.js-core']) cp('node_modules/' + f);
 for (const f of ['pdf-lib', 'pako', 'tslib', '@pdf-lib']) cp('node_modules/' + f);
 const PJ = 'node_modules/pdfjs-dist/';
@@ -43,7 +43,7 @@ const args = [path.join(out, EXE),
   '--set-file-version', pkg.version, '--set-product-version', pkg.version];
 if (fs.existsSync(ico)) args.push('--set-icon', ico);
 if (!appOnly) execFileSync(rcedit, args, { stdio: 'inherit' });
-for (const f of ['install.cmd', 'install.ps1', 'printer.ps1']) fs.copyFileSync(path.join(root, 'build', f), path.join(out, f));
+for (const f of ['install.cmd', 'install.ps1', 'printer.ps1', 'hwp-automation.ps1']) fs.copyFileSync(path.join(root, 'build', f), path.join(out, f));
 console.log('묶음:', path.join(out, EXE));
 
 if (process.argv.includes('--zip')) {

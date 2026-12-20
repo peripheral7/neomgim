@@ -37,6 +37,7 @@
   <div class="grp">
     <button class="ib" id="bRail" data-ico="rail" title="쪽 목록 고정 (T)" aria-pressed="false"></button>
     <button class="ib" id="bOpen" data-ico="open" title="열기 (Ctrl+O)"></button>
+    <button class="ib" id="bConv" data-ico="conv" title="합치기 · 바꾸기 (Ctrl+M)"></button>
     <span id="fname"></span>
   </div>
   <div class="grp doc">
@@ -159,7 +160,10 @@
   <div class="card">
     <h1>넘김</h1>
     <p>PDF 를 이 창에 끌어다 놓으세요.</p>
-    <button class="primary" id="startOpen">PDF 열기</button>
+    <div class="startBtns">
+      <button class="primary" id="startOpen">PDF 열기</button>
+      <button class="second" id="startConv">합치기 · 바꾸기</button>
+    </div>
     <div id="recentWrap" hidden>
       <div class="seg" id="libTabs" role="group" aria-label="파일 목록"><button type="button" data-tab="recent">최근</button><button type="button" data-tab="subject">과목</button></div>
       <ul id="recent"></ul>
@@ -170,6 +174,40 @@
     </div>
   </div>
 </section>
+
+<div id="conv" role="dialog" aria-modal="true" aria-labelledby="convTitle" hidden>
+  <div class="cvSheet" tabindex="-1">
+    <header class="cvHead">
+      <h2 id="convTitle" class="sr">합치기 · 바꾸기</h2>
+      <div class="seg" id="cvMode" role="group" aria-label="할 일"><button type="button" data-mode="merge">합치기</button><button type="button" data-mode="convert">바꾸기</button></div>
+      <span class="spacer"></span>
+      <button class="ib" id="cvClose" data-ico="wclose" title="닫기 (Esc)"></button>
+    </header>
+    <div class="cvBody" id="cvBody">
+      <ol id="cvList"></ol>
+      <div class="cvEmpty" id="cvEmpty">
+        <b>파일을 끌어다 놓으세요</b>
+        <span id="cvEmptySub"></span>
+      </div>
+    </div>
+    <div class="cvTargets" id="cvTargets">
+      <span class="cvLabel">바꿀 형식</span>
+      <div class="cvChips" role="radiogroup" aria-label="바꿀 형식">
+        <button type="button" role="radio" data-t="pdf">PDF</button>
+        <button type="button" role="radio" data-t="docx">Word</button>
+        <button type="button" role="radio" data-t="hwpx">한글 HWPX</button>
+        <button type="button" role="radio" data-t="hwp">한글 HWP</button>
+      </div>
+    </div>
+    <p class="cvNote" id="cvNote" hidden></p>
+    <footer class="cvFoot">
+      <button class="tb" id="cvAdd">파일 더하기</button>
+      <button class="tb" id="cvClear" hidden>모두 빼기</button>
+      <span class="spacer"></span>
+      <button class="primary" id="cvGo">합치기</button>
+    </footer>
+  </div>
+</div>
 
 <div id="tip" role="tooltip" hidden></div>
 <div id="badge" aria-live="polite"></div>

@@ -4,6 +4,7 @@ import * as pdfjs from '../node_modules/pdfjs-dist/build/pdf.min.mjs';
 import { initAI, AI_W } from './ai.js';
 import { readingOrder } from './layout.js';
 import { initLibrary } from './library.js';
+import { initConvert, kindOf } from './convert.js';
 import Tesseract from '../node_modules/tesseract.js/dist/tesseract.esm.min.js';
 
 const NM = new URL('../node_modules/', import.meta.url).href;
@@ -91,6 +92,7 @@ const ICONS = {
   wclose: '<path d="m5 5 14 14M19 5 5 19"/>',
   ocr: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8.5 9h7M12 9v6.5"/>',
   save: '<path d="M5 4.5h11l3.5 3.5v11.5H5z"/><path d="M8 4.5v5h7v-5M8 19.5v-6h8v6"/>',
+  conv: '<path d="M4 8h14.5M15 4.5 18.5 8 15 11.5M20 16H5.5M9 12.5 5.5 16 9 19.5"/>',
 };
 for (const el of document.querySelectorAll('[data-ico]')) {
   el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[el.dataset.ico]}</svg>`;
@@ -1132,10 +1134,19 @@ window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) body.classLi
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   body.classList.remove('drop');
-  const f = [...e.dataTransfer.files].find((x) => /\.pdf$/i.test(x.name));
-  if (f) openOrTab(host.pathOf(f));
-  else toast('PDF 파일만 열어요');
+  const files = [...e.dataTransfer.files].map((x) => host.pathOf(x)).filter((p) => p && kindOf(p));
+  if (!files.length) { toast('열 수 없는 파일이에요'); return; }
+  if (files.length > 1) { conv.open('merge', files); return; }
+  if (kindOf(files[0]) === 'pdf') { openOrTab(files[0]); return; }
+  openAsPdf(files[0]);
 });
+// Word · 한글 · 그림은 PDF 로 바꿔서 연다(원본은 그대로)
+async function openAsPdf(p) {
+  toast('PDF 로 바꾸는 중이에요', 0);
+  const r = await host.convView(p);
+  if (r.error) { toast(r.error); return; }
+  openOrTab(r.pdf);
+}
 
 // ── 인쇄 ──
 function inkOnCanvas(ctx, p, k) {
@@ -1501,6 +1512,7 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey) {
     const c = k.toLowerCase();
     if (c === 'o') { e.preventDefault(); pick(); }
+    else if (c === 'm') { e.preventDefault(); conv.open(); }
     else if (EMBED && k === 'Tab') { e.preventDefault(); tellShell({ type: 'key', key: e.shiftKey ? 'prev' : 'next' }); }
     else if (EMBED && c === 'w') { e.preventDefault(); tellShell({ type: 'key', key: 'close' }); }
     else if (EMBED && c === 't') { e.preventDefault(); tellShell({ type: 'key', key: 'new' }); }
@@ -1560,9 +1572,12 @@ loadPrefs();
 applyPrefs();
 loadRecent();
 const library = initLibrary({ host, openPath, toast, S });
+const conv = initConvert({ host, toast, S, openOrTab });
+$('bConv').addEventListener('click', () => conv.open());
+$('startConv').addEventListener('click', () => conv.open());
 host.win('state').then((st) => { if (st?.fullscreen) setFs(true); });
 if (EMBED) {
   const first = new URLSearchParams(location.search).get('file');
   if (first) openPath(first);
 } else host.initialFile().then((p) => p && openPath(p));
-window.__nk = { library, S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow, ai, printPages, parseRange, detectSkew, composePage, autoTilt, undo }; // 확인용
+window.__nk = { library, conv, openAsPdf, S, openPath, show, setTool, chrome, ocr, runOcr, saveMarked, saveNow, ai, printPages, parseRange, detectSkew, composePage, autoTilt, undo }; // 확인용
