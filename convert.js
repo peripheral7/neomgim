@@ -58,6 +58,7 @@ $w = New-Object -ComObject Word.Application
 $w.Visible = $false
 $w.DisplayAlerts = 0
 try { $w.AutomationSecurity = 3 } catch {}
+try { $w.Options.UpdateLinksAtOpen = $false } catch {}
 try {
   $d = $w.Documents.Open($env:NK_IN, $false, $true, $false)
   if ([int]$env:NK_FMT -eq ${WORD_PDF}) { $d.ExportAsFixedFormat($env:NK_OUT, ${WORD_PDF}) } else { $d.SaveAs2($env:NK_OUT, [int]$env:NK_FMT) }
@@ -65,11 +66,10 @@ try {
 } finally { $w.Quit() }
 'ok'`;
 
-// 보안 모듈이 없으면 한글이 파일마다 접근 허용을 묻는다(창이 뜸)
+// 한글의 파일 접근 허용 창은 끄지 않는다(보안 모듈 등록 안 함)
 const HWP_PS = `
 $ErrorActionPreference = 'Stop'
 $h = New-Object -ComObject HWPFrame.HwpObject
-try { $null = $h.RegisterModule('FilePathCheckDLL', 'FilePathCheckerModule') } catch {}
 try { $h.XHwpWindows.Item(0).Visible = $false } catch {}
 try {
   if (-not $h.Open($env:NK_IN, '', 'forceopen:true')) { throw 'open failed' }
