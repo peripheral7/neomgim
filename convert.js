@@ -66,6 +66,7 @@ try {
   if ($env:NK_IN -match '\\.html?$') { # HTML 의 그림 연결을 문서 안으로
     foreach ($s in @($d.InlineShapes) + @($d.Shapes)) { try { if ($s.LinkFormat) { $s.LinkFormat.SavePictureWithDocument = $true; $s.LinkFormat.BreakLink() } } catch {} }
   }
+  if ([int]$env:NK_FMT -eq ${WORD_HTML}) { try { $d.WebOptions.Encoding = 65001 } catch {} } # HTML 은 UTF-8 로
   if ([int]$env:NK_FMT -eq ${WORD_PDF}) { $d.ExportAsFixedFormat($env:NK_OUT, ${WORD_PDF}) } else { $d.SaveAs2($env:NK_OUT, [int]$env:NK_FMT) }
   $d.Close(0)
 } finally { $w.Quit() }
@@ -160,43 +161,92 @@ async function hwpTo(src, out, target) {
   if (!fs.existsSync(out)) throw fail('office', '바꾸지 못했어요');
 }
 
-// 중간 HTML 정리: 이 작업 폴더 안 파일이 아닌 주소(\\서버 · http · 다른 경로 · ..)는 지운다
+// 중간 HTML 정리: 이 작업 폴더 안 파일이 아닌 주소(\\서버 · http · 다른 경로)는 지운다
 // 남겨 두면 다음 프로그램이 열면서 바깥에 접속한다(윈도우 로그인 정보가 새어 나갈 수 있음)
+// parse5 로 읽어 다시 쓰므로 다음 프로그램이 보는 값 = 검사한 값. 애매하면 지운다
 // 한글은 그림을 file:///C:\…\작업폴더\PIC….png 꼴 절대 경로로 쓰므로, 무작위 작업 폴더 이름이 든 드라이브 경로는 남긴다
-const LINK_ATTR = /^(src|href|lowsrc|dynsrc|background|data|poster|codebase|action|o:href|xlink:href)$/i;
-const unEnt = (u) => u.trim().replace(/&#0*58;|&#x0*3a;|&colon;/gi, ':');
-const hasDotDot = (v) => /(^|[\\/])\.\.([\\/]|$)/.test(v) || /%2e/i.test(v);
-const isLocalRel = (u) => {
-  const v = unEnt(u);
-  return v !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^[\\/]/.test(v) && !hasDotDot(v) && !v.includes('\\\\');
-};
-const isInWork = (u, work) => {
-  if (!work) return false;
-  const v = unEnt(u).replace(/^file:\/\/\/(?=[a-z]:)/i, '');
-  return /^[a-z]:[\\/]/i.test(v) && !hasDotDot(v) && v.replace(/\//g, '\\').toLowerCase().includes(`\\neomgim-conv\\${work.toLowerCase()}\\`);
-};
-const isWebLink = (u) => /^(https?|mailto):/i.test(u.trim()) && !u.includes('\\');
+const LINK_ATTR = new Set(['src', 'href', 'lowsrc', 'dynsrc', 'background', 'data', 'poster', 'codebase', 'action', 'formaction',
+  'srcset', 'longdesc', 'cite', 'usemap', 'profile', 'manifest', 'archive', 'classid', 'ping', 'icon', 'o:href', 'xlink:href', 'v:src']);
+const DROP_TAG = new Set(['script', 'iframe', 'object', 'embed', 'applet', 'frame', 'frameset', 'base', 'link', 'meta', 'xml',
+  'import', 'template', 'noscript', 'form', 'svg', 'math', 'audio', 'video', 'source', 'track', 'portal', 'bgsound', 'param']);
+const REL_PATH = /^[A-Za-z0-9_][A-Za-z0-9._\- /]*$/; // 글자 · 숫자 · . _ - 공백 / 만
+const WORK_PATH = /^(file:\/\/\/)?[A-Za-z]:[\\/][^\0-\x1f"'<>&%`|*?]*$/;
+const hasDotDot = (v) => /(^|[\\/])\.\.([\\/]|$)/.test(v);
+const isLocalRel = (v) => REL_PATH.test(v) && !hasDotDot(v);
+const isInWork = (v, work) => !!work && WORK_PATH.test(v) && !hasDotDot(v)
+  && v.replace(/\//g, '\\').toLowerCase().includes(`\\neomgim-conv\\${work.toLowerCase()}\\`);
+const isWebLink = (v) => /^(https?:\/\/|mailto:)[^\0-\x20\\"'<>`]*$/i.test(v);
+const looksLikeRef = (v) => /^\s*(\\\\|\/\/|[a-z][a-z0-9+.-]*:)/i.test(v);
+
+// CSS: 주석을 빼고 이스케이프(\B9D1 등)를 풀어 그 글을 검사하고 그대로 쓴다. 풀고도 역슬래시가 남으면 버림
+// url() 은 안전한 꼴만 남기고, 그 밖의 바깥을 부르는 구문이 남으면 버림
+const URL_TOKEN = /url\(\s*(["']?)([^"'()\s]*)\1\s*\)/gi;
+const CSS_FETCH = /url\s*\(|image-set|image\s*\(|cross-fade|element\s*\(|expression|behavior|binding|@import|@namespace/i;
+function cleanCss(css, ok) {
+  const s = String(css).replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?|\\([^\n\r\f0-9a-fA-F])/g, (_m, hex, ch) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd) : ch));
+  if (s.includes('\\') || s.includes('/*') || s.includes('\u0000')) return null;
+  const kept = [];
+  const out = s.replace(URL_TOKEN, (m, _q, u) => { if (!ok(u)) return 'none'; kept.push(m); return `\u0000${kept.length - 1}\u0000`; });
+  if (CSS_FETCH.test(out)) return null;
+  return out.replace(/\u0000(\d+)\u0000/g, (_m, i) => kept[+i]);
+}
+
+let parse5P = null;
 // work = neomgim-conv 아래 작업 폴더(무작위 이름)
-function sanitizeHtml(html, work = '') {
+async function sanitizeHtml(html, work = '') {
+  parse5P ||= import('parse5');
+  const { parse, serialize } = await parse5P;
   const ok = (v) => isLocalRel(v) || isInWork(v, work);
-  return html
-    .replace(/<(script|iframe|object|embed|applet|frame|frameset)\b[\s\S]*?(<\/\1\s*>|$)/gi, '')
-    .replace(/<(base|link|meta|frame|embed)\b[^>]*>/gi, (tag) => (/^<meta\b/i.test(tag) && !/http-equiv\s*=\s*["']?refresh/i.test(tag) ? tag : ''))
-    .replace(/<([a-z][\w:-]*)\b([^>]*)>/gi, (tag, name, attrs) => {
-      const isA = /^a$/i.test(name);
-      const clean = attrs.replace(/([\w:-]+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/g, (m, k, eq, q) => {
-        if (!LINK_ATTR.test(k)) return m;
-        const v = q.replace(/^["']|["']$/g, '');
-        return ok(v) || (isA && /^href$/i.test(k) && isWebLink(v)) ? m : `${k}=""`;
-      });
-      return `<${name}${clean}>`;
-    })
-    .replace(/url\(\s*(["']?)([^"')]*)\1\s*\)/gi, (m, _q, u) => (ok(u) ? m : 'url()'))
-    .replace(/@import[^;]*;?/gi, '');
+  const doc = parse(html);
+  const walk = (node) => {
+    node.childNodes = (node.childNodes || []).filter((c) => {
+      if (c.nodeName === '#comment' || c.nodeName === '#documentType') return false;
+      if (c.tagName && DROP_TAG.has(c.tagName.toLowerCase())) return false;
+      if (c.tagName === 'style') {
+        const css = cleanCss((c.childNodes || []).map((t) => t.value || '').join(''), ok);
+        if (css === null) return false;
+        c.childNodes = [{ nodeName: '#text', value: css, parentNode: c }];
+        return true;
+      }
+      if (c.attrs) {
+        const isA = c.tagName === 'a';
+        c.attrs = c.attrs.filter((a) => {
+          const name = (a.prefix ? `${a.prefix}:` : '') + a.name.toLowerCase();
+          const v = a.value.trim();
+          if (name.startsWith('on')) return false;
+          if (name === 'style') { const css = cleanCss(v, ok); if (css === null) return false; a.value = css; return true; }
+          if (name === 'srcset') return false;
+          if (LINK_ATTR.has(name) || LINK_ATTR.has(a.name.toLowerCase())) return ok(v) || (isA && name === 'href' && isWebLink(v));
+          return !looksLikeRef(v);
+        });
+      }
+      if (c.content) walk(c.content);
+      if (c.childNodes) walk(c);
+      return true;
+    });
+  };
+  walk(doc);
+  const out = serialize(doc);
+  const head = '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">';
+  return /<head>/i.test(out) ? out.replace(/<head>/i, `<head>${head}`) : head + out;
+}
+
+// 파일의 글자 짜임(BOM · meta charset)대로 읽고, 정리한 글은 UTF-8 로 쓴다
+function decodeHtml(buf) {
+  if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return new TextDecoder('utf-8').decode(buf.subarray(3));
+  if (buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf.subarray(2));
+  if (buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder('utf-16be').decode(buf.subarray(2));
+  if (buf.includes(0)) throw fail('office', '바꾸지 못했어요'); // 알 수 없는 짜임
+  const m = /charset\s*=\s*["']?([\w.:-]+)/i.exec(buf.subarray(0, 4096).toString('latin1'));
+  let label = m ? m[1] : 'utf-8';
+  try { new TextDecoder(label); } catch { label = 'euc-kr'; }
+  return new TextDecoder(label).decode(buf);
 }
 async function sanitizeHtmlFile(file) {
-  const html = await fsp.readFile(file, 'latin1'); // 바이트 그대로(글자 짜임과 상관없이)
-  await fsp.writeFile(file, sanitizeHtml(html, path.relative(CONV_ROOT, path.dirname(file))), 'latin1');
+  const html = decodeHtml(await fsp.readFile(file));
+  const clean = await sanitizeHtml(html, path.relative(CONV_ROOT, path.dirname(file)));
+  await fsp.writeFile(file, clean, 'utf8'); // BOM 없이(한글이 글자로 읽음), meta 에 utf-8
 }
 
 async function imageToPdf(file) {

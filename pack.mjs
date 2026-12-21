@@ -30,7 +30,7 @@ fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({ name: pkg.n
 for (const f of ['main.js', 'preload.js', 'convert.js', 'app', 'tessdata']) cp(f);
 fs.copyFileSync(path.join(root, 'build', 'hwp-automation.ps1'), path.join(appDir, 'hwp-automation.ps1')); // convert.js 가 부름
 for (const f of ['tesseract.js/dist/tesseract.esm.min.js', 'tesseract.js/dist/worker.min.js', 'tesseract.js/LICENSE.md', 'tesseract.js-core']) cp('node_modules/' + f);
-for (const f of ['pdf-lib', 'pako', 'tslib', '@pdf-lib']) cp('node_modules/' + f);
+for (const f of ['pdf-lib', 'pako', 'tslib', '@pdf-lib', 'parse5', 'entities']) cp('node_modules/' + f);
 const PJ = 'node_modules/pdfjs-dist/';
 for (const f of ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'cmaps', 'standard_fonts', 'wasm', 'iccs', 'web/pdf_viewer.css', 'web/images', 'LICENSE']) cp(PJ + f);
 cp('node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2');
