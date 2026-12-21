@@ -24,6 +24,7 @@ const HWP_SAVE = { pdf: 'PDF', hwp: 'HWP', hwpx: 'HWPX', htm: 'HTML' };
 const PX_TO_PT = 0.75; // 그림 96dpi → pt
 const PAGE_MAX_PT = 14400; // PDF 쪽 한 변 한도
 
+const CONV_ROOT = path.join(os.tmpdir(), 'neomgim-conv');
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
 // ── PowerShell ──
@@ -142,7 +143,7 @@ async function needCaps(which) {
 
 // 작업 폴더: 원본은 영문 이름 사본으로 연다(긴 · 한글 경로 문제와 Word 의 「지난번 오류」 물음을 피함)
 async function workDir() {
-  const dir = path.join(os.tmpdir(), 'neomgim-conv', crypto.randomBytes(6).toString('hex'));
+  const dir = path.join(CONV_ROOT, crypto.randomBytes(6).toString('hex'));
   await fsp.mkdir(dir, { recursive: true });
   return dir;
 }
@@ -157,6 +158,45 @@ async function hwpTo(src, out, target) {
   await needCaps('hwp');
   await office(HWP_PS, { NK_IN: src, NK_INFMT: extOf(src) === 'htm' ? 'HTML' : '', NK_OUT: out, NK_FMT: HWP_SAVE[target] });
   if (!fs.existsSync(out)) throw fail('office', '바꾸지 못했어요');
+}
+
+// 중간 HTML 정리: 이 작업 폴더 안 파일이 아닌 주소(\\서버 · http · 다른 경로 · ..)는 지운다
+// 남겨 두면 다음 프로그램이 열면서 바깥에 접속한다(윈도우 로그인 정보가 새어 나갈 수 있음)
+// 한글은 그림을 file:///C:\…\작업폴더\PIC….png 꼴 절대 경로로 쓰므로, 무작위 작업 폴더 이름이 든 드라이브 경로는 남긴다
+const LINK_ATTR = /^(src|href|lowsrc|dynsrc|background|data|poster|codebase|action|o:href|xlink:href)$/i;
+const unEnt = (u) => u.trim().replace(/&#0*58;|&#x0*3a;|&colon;/gi, ':');
+const hasDotDot = (v) => /(^|[\\/])\.\.([\\/]|$)/.test(v) || /%2e/i.test(v);
+const isLocalRel = (u) => {
+  const v = unEnt(u);
+  return v !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^[\\/]/.test(v) && !hasDotDot(v) && !v.includes('\\\\');
+};
+const isInWork = (u, work) => {
+  if (!work) return false;
+  const v = unEnt(u).replace(/^file:\/\/\/(?=[a-z]:)/i, '');
+  return /^[a-z]:[\\/]/i.test(v) && !hasDotDot(v) && v.replace(/\//g, '\\').toLowerCase().includes(`\\neomgim-conv\\${work.toLowerCase()}\\`);
+};
+const isWebLink = (u) => /^(https?|mailto):/i.test(u.trim()) && !u.includes('\\');
+// work = neomgim-conv 아래 작업 폴더(무작위 이름)
+function sanitizeHtml(html, work = '') {
+  const ok = (v) => isLocalRel(v) || isInWork(v, work);
+  return html
+    .replace(/<(script|iframe|object|embed|applet|frame|frameset)\b[\s\S]*?(<\/\1\s*>|$)/gi, '')
+    .replace(/<(base|link|meta|frame|embed)\b[^>]*>/gi, (tag) => (/^<meta\b/i.test(tag) && !/http-equiv\s*=\s*["']?refresh/i.test(tag) ? tag : ''))
+    .replace(/<([a-z][\w:-]*)\b([^>]*)>/gi, (tag, name, attrs) => {
+      const isA = /^a$/i.test(name);
+      const clean = attrs.replace(/([\w:-]+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/g, (m, k, eq, q) => {
+        if (!LINK_ATTR.test(k)) return m;
+        const v = q.replace(/^["']|["']$/g, '');
+        return ok(v) || (isA && /^href$/i.test(k) && isWebLink(v)) ? m : `${k}=""`;
+      });
+      return `<${name}${clean}>`;
+    })
+    .replace(/url\(\s*(["']?)([^"')]*)\1\s*\)/gi, (m, _q, u) => (ok(u) ? m : 'url()'))
+    .replace(/@import[^;]*;?/gi, '');
+}
+async function sanitizeHtmlFile(file) {
+  const html = await fsp.readFile(file, 'latin1'); // 바이트 그대로(글자 짜임과 상관없이)
+  await fsp.writeFile(file, sanitizeHtml(html, path.relative(CONV_ROOT, path.dirname(file))), 'latin1');
 }
 
 async function imageToPdf(file) {
@@ -186,11 +226,13 @@ async function convertIn(dir, src, target) {
     if (target === 'docx') { // 한글 → HTML → Word
       await needCaps('word');
       await hwpTo(inp, mid, 'htm');
+      await sanitizeHtmlFile(mid);
       await wordTo(mid, out, WORD_DOCX);
     } else await hwpTo(inp, out, target);
   } else if (target === 'hwp' || target === 'hwpx') { // Word · PDF → HTML(Word) → 한글
     await needCaps('hwp');
     await wordTo(inp, mid, WORD_HTML);
+    await sanitizeHtmlFile(mid);
     await hwpTo(mid, out, target);
   } else if (target === 'pdf') await wordTo(inp, out, WORD_PDF);
   else await wordTo(inp, out, WORD_DOCX);
@@ -267,4 +309,4 @@ async function viewPdf(src, cacheRoot) {
   } finally { await rmDir(dir); }
 }
 
-module.exports = { ALL_EXTS, KINDS, kindOf, caps, convertFile, mergeFiles, viewPdf };
+module.exports = { ALL_EXTS, KINDS, kindOf, caps, convertFile, mergeFiles, viewPdf, sanitizeHtml };

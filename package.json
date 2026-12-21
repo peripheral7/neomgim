@@ -1,14 +1,15 @@
 {
   "name": "neomgim",
   "productName": "넘김",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "description": "강의 자료를 슬라이드처럼 넘겨 보는 PDF 뷰어",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "pack": "node pack.mjs",
-    "zip": "node pack.mjs --zip"
+    "zip": "node pack.mjs --zip",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
