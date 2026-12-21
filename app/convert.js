@@ -127,11 +127,12 @@ export function initConvert({ host, toast, S, openOrTab }) {
     if (c) {
       const list = st.mode === 'merge' ? st.items : todo();
       const t0 = st.mode === 'merge' ? 'pdf' : st.target;
-      const hwp = !c.hwp && list.some((it) => needsHwp(it, t0));
+      // 한컴오피스가 있으면 처음 쓸 때 스스로 켜므로 알리지 않음
+      const hwp = !c.hwp && !c.hancom && list.some((it) => needsHwp(it, t0));
       const word = !c.word && list.some((it) => needsWord(it, t0));
-      if (word && hwp) t = '이 PC 에서 Word 와 한글을 부를 수 없어 일부 파일은 바꾸지 못해요.';
-      else if (word) t = '이 PC 에서 Word 를 부를 수 없어 일부 파일은 바꾸지 못해요.';
-      else if (hwp) t = '이 PC 에서 한글 자동화가 꺼져 있어 한글 파일은 바꾸지 못해요.';
+      if (word && hwp) t = '이 PC 에 Word 와 한글이 없어 일부 파일은 바꾸지 못해요.';
+      else if (word) t = '이 PC 에 Word 가 없어 일부 파일은 바꾸지 못해요.';
+      else if (hwp) t = '이 PC 에 한글이 없어 한글 파일은 바꾸지 못해요.';
     }
     el.note.textContent = t;
     el.note.hidden = !t;

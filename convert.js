@@ -48,7 +48,8 @@ Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'WINWORD.EXE' -or $_
 const CAPS_PS = `
 $w = [bool][type]::GetTypeFromProgID('Word.Application')
 $h = [bool][type]::GetTypeFromProgID('HWPFrame.HwpObject')
-'{"word":' + $w.ToString().ToLower() + ',"hwp":' + $h.ToString().ToLower() + '}'`;
+$n = [bool](@("\${env:ProgramFiles(x86)}\\HNC", "$env:ProgramFiles\\HNC") | Where-Object { Test-Path $_ })
+'{"word":' + $w.ToString().ToLower() + ',"hwp":' + $h.ToString().ToLower() + ',"hancom":' + $n.ToString().ToLower() + '}'`;
 
 // PDF 를 열 때 뜨는 「PDF 를 변환합니다」 알림은 숨은 창에서 작업을 멈추게 하므로 끈다
 const WORD_PS = `
@@ -76,6 +77,16 @@ try {
   if (-not $h.SaveAs($env:NK_OUT, $env:NK_FMT, '')) { throw 'save failed' }
 } finally { try { $h.Clear(1) } catch {}; $h.Quit() }
 'ok'`;
+
+// 한글 등록: 한컴오피스가 있는데 등록이 안 돼 있을 때 Hwp.exe -regserver 를 관리자로(윈도우 허용 창)
+const HWP_REG_PS = `
+$ErrorActionPreference = 'Stop'
+$roots = @("\${env:ProgramFiles(x86)}\\HNC", "$env:ProgramFiles\\HNC") | Where-Object { Test-Path $_ }
+$hwp = if ($roots) { Get-ChildItem $roots -Recurse -Filter Hwp.exe -ErrorAction SilentlyContinue | Where-Object { $_.DirectoryName -match '\\\\Bin$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
+if (-not $hwp) { 'none'; exit 0 }
+try { Start-Process $hwp.FullName -ArgumentList '-regserver' -Verb RunAs -Wait } catch { 'denied'; exit 0 }
+if ([type]::GetTypeFromProgID('HWPFrame.HwpObject')) { 'ok' } else { 'fail' }`;
+const HWP_REG_MS = 120000;
 
 let capsP = null;
 function caps() {
@@ -106,10 +117,26 @@ function office(script, env) {
   return run;
 }
 
+// 처음 한글이 필요할 때 한 번 등록을 시도(켜져 있는 동안 한 번만 물음)
+let hwpRegP = null;
+function registerHwp() {
+  hwpRegP ||= (async () => {
+    const r = await runPs(HWP_REG_PS, {}, HWP_REG_MS).catch((e) => { console.error('hwp reg', e.message); return 'fail'; });
+    capsP = null;
+    return r.split(/\r?\n/).pop();
+  })();
+  return hwpRegP;
+}
+
 async function needCaps(which) {
-  const c = await caps();
+  let c = await caps();
   if (which === 'word' && !c.word) throw fail('no-word', 'Word 가 있어야 해요');
-  if (which === 'hwp' && !c.hwp) throw fail('no-hwp', '한글 자동화가 꺼져 있어요');
+  if (which !== 'hwp' || c.hwp) return;
+  if (!c.hancom) throw fail('no-hwp', '한컴오피스 한글이 없어요');
+  const r = await registerHwp();
+  c = await caps();
+  if (c.hwp) return;
+  throw fail('no-hwp', r === 'denied' ? '허용하지 않아 한글을 부를 수 없어요' : '한글 자동화를 켜지 못했어요');
 }
 
 // 작업 폴더: 원본은 영문 이름 사본으로 연다(긴 · 한글 경로 문제와 Word 의 「지난번 오류」 물음을 피함)

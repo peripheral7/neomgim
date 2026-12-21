@@ -24,6 +24,9 @@ foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFo
   $lnk.WorkingDirectory = $dst
   $lnk.Save()
 }
+# 한글 변환: 한컴오피스가 있으면 한 번 등록(윈도우 허용 창이 뜸)
+$hwpReg = Join-Path $src 'hwp-automation.ps1'
+if (Test-Path $hwpReg) { & $hwpReg -Quiet }
 Write-Host ''
 Write-Host "설치했어요: $dst"
 Write-Host 'PDF 기본 프로그램으로 쓰려면 PDF 파일을 오른쪽 클릭 → 연결 프로그램 → 다른 앱 선택 → 넘김 → 「항상」을 고르세요.'
