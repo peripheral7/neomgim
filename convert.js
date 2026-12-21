@@ -19,8 +19,8 @@ const TARGETS = ['pdf', 'docx', 'hwpx', 'hwp'];
 
 const OFFICE_MS = 180000; // 한 파일 한도
 const CAPS_MS = 20000;
-const WORD_PDF = 17, WORD_DOCX = 16; // wdFormat
-const HWP_SAVE = { pdf: 'PDF', hwp: 'HWP', hwpx: 'HWPX', docx: 'OOXML' };
+const WORD_PDF = 17, WORD_DOCX = 16, WORD_HTML = 10; // wdFormat(10 = 걸러낸 HTML)
+const HWP_SAVE = { pdf: 'PDF', hwp: 'HWP', hwpx: 'HWPX', htm: 'HTML' };
 const PX_TO_PT = 0.75; // 그림 96dpi → pt
 const PAGE_MAX_PT = 14400; // PDF 쪽 한 변 한도
 
@@ -62,31 +62,29 @@ try { $w.AutomationSecurity = 3 } catch {}
 try { $w.Options.UpdateLinksAtOpen = $false } catch {}
 try {
   $d = $w.Documents.Open($env:NK_IN, $false, $true, $false)
+  if ($env:NK_IN -match '\\.html?$') { # HTML 의 그림 연결을 문서 안으로
+    foreach ($s in @($d.InlineShapes) + @($d.Shapes)) { try { if ($s.LinkFormat) { $s.LinkFormat.SavePictureWithDocument = $true; $s.LinkFormat.BreakLink() } } catch {} }
+  }
   if ([int]$env:NK_FMT -eq ${WORD_PDF}) { $d.ExportAsFixedFormat($env:NK_OUT, ${WORD_PDF}) } else { $d.SaveAs2($env:NK_OUT, [int]$env:NK_FMT) }
   $d.Close(0)
 } finally { $w.Quit() }
 'ok'`;
 
+// 한글: 한글 · 한글 문서(hwp · hwpx) · PDF 저장과 HTML 열고 저장만 자동화로 된다(docx · rtf 는 한컴 보안 모듈이 막음)
 // 한글의 파일 접근 허용 창은 끄지 않는다(보안 모듈 등록 안 함)
 const HWP_PS = `
 $ErrorActionPreference = 'Stop'
 $h = New-Object -ComObject HWPFrame.HwpObject
 try { $h.XHwpWindows.Item(0).Visible = $false } catch {}
 try {
-  if (-not $h.Open($env:NK_IN, '', 'forceopen:true')) { throw 'open failed' }
+  if (-not $h.Open($env:NK_IN, $env:NK_INFMT, 'forceopen:true')) { throw 'open failed' }
   if (-not $h.SaveAs($env:NK_OUT, $env:NK_FMT, '')) { throw 'save failed' }
 } finally { try { $h.Clear(1) } catch {}; $h.Quit() }
 'ok'`;
 
-// 한글 등록: 한컴오피스가 있는데 등록이 안 돼 있을 때 Hwp.exe -regserver 를 관리자로(윈도우 허용 창)
-const HWP_REG_PS = `
-$ErrorActionPreference = 'Stop'
-$roots = @("\${env:ProgramFiles(x86)}\\HNC", "$env:ProgramFiles\\HNC") | Where-Object { Test-Path $_ }
-$hwp = if ($roots) { Get-ChildItem $roots -Recurse -Filter Hwp.exe -ErrorAction SilentlyContinue | Where-Object { $_.DirectoryName -match '\\\\Bin$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
-if (-not $hwp) { 'none'; exit 0 }
-try { Start-Process $hwp.FullName -ArgumentList '-regserver' -Verb RunAs -Wait } catch { 'denied'; exit 0 }
-if ([type]::GetTypeFromProgID('HWPFrame.HwpObject')) { 'ok' } else { 'fail' }`;
-const HWP_REG_MS = 120000;
+// 한글 등록: 관리자 권한 없이 이 사용자에게만(build/hwp-automation.ps1, 묶음에서는 앱 폴더)
+const HWP_REG_FILE = [path.join(__dirname, 'hwp-automation.ps1'), path.join(__dirname, 'build', 'hwp-automation.ps1')].find((p) => fs.existsSync(p));
+const HWP_REG_MS = 60000;
 
 let capsP = null;
 function caps() {
@@ -117,14 +115,18 @@ function office(script, env) {
   return run;
 }
 
-// 처음 한글이 필요할 때 한 번 등록을 시도(켜져 있는 동안 한 번만 물음)
+// 처음 한글이 필요할 때 한 번 등록(켜져 있는 동안 한 번만)
 let hwpRegP = null;
 function registerHwp() {
-  hwpRegP ||= (async () => {
-    const r = await runPs(HWP_REG_PS, {}, HWP_REG_MS).catch((e) => { console.error('hwp reg', e.message); return 'fail'; });
-    capsP = null;
-    return r.split(/\r?\n/).pop();
-  })();
+  hwpRegP ||= new Promise((resolve) => {
+    if (!HWP_REG_FILE) return resolve('fail');
+    execFile(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', HWP_REG_FILE, '-Quiet'],
+      { timeout: HWP_REG_MS, windowsHide: true }, (err, stdout) => {
+        if (err) console.error('hwp reg', err.message);
+        capsP = null;
+        resolve(String(stdout || '').trim().split(/\r?\n/).pop() || 'fail');
+      });
+  });
   return hwpRegP;
 }
 
@@ -133,10 +135,9 @@ async function needCaps(which) {
   if (which === 'word' && !c.word) throw fail('no-word', 'Word 가 있어야 해요');
   if (which !== 'hwp' || c.hwp) return;
   if (!c.hancom) throw fail('no-hwp', '한컴오피스 한글이 없어요');
-  const r = await registerHwp();
+  await registerHwp();
   c = await caps();
-  if (c.hwp) return;
-  throw fail('no-hwp', r === 'denied' ? '허용하지 않아 한글을 부를 수 없어요' : '한글 자동화를 켜지 못했어요');
+  if (!c.hwp) throw fail('no-hwp', '한글 자동화를 켜지 못했어요');
 }
 
 // 작업 폴더: 원본은 영문 이름 사본으로 연다(긴 · 한글 경로 문제와 Word 의 「지난번 오류」 물음을 피함)
@@ -154,7 +155,7 @@ async function wordTo(src, out, fmt) {
 }
 async function hwpTo(src, out, target) {
   await needCaps('hwp');
-  await office(HWP_PS, { NK_IN: src, NK_OUT: out, NK_FMT: HWP_SAVE[target] });
+  await office(HWP_PS, { NK_IN: src, NK_INFMT: extOf(src) === 'htm' ? 'HTML' : '', NK_OUT: out, NK_FMT: HWP_SAVE[target] });
   if (!fs.existsSync(out)) throw fail('office', '바꾸지 못했어요');
 }
 
@@ -177,24 +178,22 @@ async function convertIn(dir, src, target) {
   const inp = path.join(dir, 'in.' + ext);
   await fsp.copyFile(src, inp);
   const out = path.join(dir, 'out.' + target);
+  const mid = path.join(dir, 'mid.htm');
   if (kind === 'image') {
     if (target !== 'pdf') throw fail('type', '그림은 PDF 로만 바꿔요');
     await fsp.writeFile(out, await imageToPdf(inp));
-  } else if (kind === 'pdf') {
-    if (target === 'docx') await wordTo(inp, out, WORD_DOCX);
-    else { // PDF → 한글: Word 로 글을 살린 뒤 한글로
-      await needCaps('hwp');
-      const mid = path.join(dir, 'mid.docx');
-      await wordTo(inp, mid, WORD_DOCX);
-      await hwpTo(mid, out, target);
-    }
-  } else if (kind === 'word') {
-    if (target === 'pdf') await wordTo(inp, out, WORD_PDF);
-    else if (target === 'docx') await wordTo(inp, out, WORD_DOCX);
-    else await hwpTo(inp, out, target);
-  } else { // 한글
-    await hwpTo(inp, out, target);
-  }
+  } else if (kind === 'hwp') {
+    if (target === 'docx') { // 한글 → HTML → Word
+      await needCaps('word');
+      await hwpTo(inp, mid, 'htm');
+      await wordTo(mid, out, WORD_DOCX);
+    } else await hwpTo(inp, out, target);
+  } else if (target === 'hwp' || target === 'hwpx') { // Word · PDF → HTML(Word) → 한글
+    await needCaps('hwp');
+    await wordTo(inp, mid, WORD_HTML);
+    await hwpTo(mid, out, target);
+  } else if (target === 'pdf') await wordTo(inp, out, WORD_PDF);
+  else await wordTo(inp, out, WORD_DOCX);
   return out;
 }
 
