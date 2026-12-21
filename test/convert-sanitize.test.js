@@ -72,3 +72,19 @@ test('글 속 하이퍼링크(a href http · mailto)는 남기고 UNC · file �
   assert.strictEqual(await href('<a href="file://e/s">x</a>'), null);
   assert.strictEqual(await href('<a href="http://e\\s">x</a>'), null);
 });
+
+test('CSS 이스케이프로 </style> 을 만들어 빠져나가는 꼴은 버림', async () => {
+  const out = await sanitizeHtml('<style>p{x:"\\3C/style\\3E<img src=\\5C\\5C e\\5C s>"}</style><p>글</p>', W);
+  assert.ok(!/<img|\\\\e/.test(out) && !out.includes('<style'), out);
+  const o2 = await sanitizeHtml('<p style="x:\\3C/p\\3E">글</p>', W);
+  assert.ok(!o2.includes('style='), o2);
+});
+
+test('xmp · noembed · noframes · plaintext 는 통째로 지움', async () => {
+  for (const tag of ['xmp', 'noembed', 'noframes']) {
+    const out = await sanitizeHtml(`<${tag}><img src="\\\\e\\s"></${tag}><p>글</p>`, W);
+    assert.ok(!out.includes(tag) && !/\\\\e/.test(out) && out.includes('글'), out);
+  }
+  const p = await sanitizeHtml('<p>글</p><plaintext><img src="\\\\e\\s">', W);
+  assert.ok(!p.includes('plaintext') && !/\\\\e/.test(p), p);
+});

@@ -1,7 +1,7 @@
 {
   "name": "neomgim",
   "productName": "넘김",
-  "version": "0.10.5",
+  "version": "0.10.6",
   "description": "강의 자료를 슬라이드처럼 넘겨 보는 PDF 뷰어",
   "main": "main.js",
   "private": true,

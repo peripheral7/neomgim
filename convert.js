@@ -168,7 +168,8 @@ async function hwpTo(src, out, target) {
 const LINK_ATTR = new Set(['src', 'href', 'lowsrc', 'dynsrc', 'background', 'data', 'poster', 'codebase', 'action', 'formaction',
   'srcset', 'longdesc', 'cite', 'usemap', 'profile', 'manifest', 'archive', 'classid', 'ping', 'icon', 'o:href', 'xlink:href', 'v:src']);
 const DROP_TAG = new Set(['script', 'iframe', 'object', 'embed', 'applet', 'frame', 'frameset', 'base', 'link', 'meta', 'xml',
-  'import', 'template', 'noscript', 'form', 'svg', 'math', 'audio', 'video', 'source', 'track', 'portal', 'bgsound', 'param']);
+  'import', 'template', 'noscript', 'form', 'svg', 'math', 'audio', 'video', 'source', 'track', 'portal', 'bgsound', 'param',
+  'xmp', 'noembed', 'noframes', 'plaintext', 'listing']); // 날글 요소(style 밖)는 통째로
 const REL_PATH = /^[A-Za-z0-9_][A-Za-z0-9._\- /]*$/; // 글자 · 숫자 · . _ - 공백 / 만
 const WORK_PATH = /^(file:\/\/\/)?[A-Za-z]:[\\/][^\0-\x1f"'<>&%`|*?]*$/;
 const hasDotDot = (v) => /(^|[\\/])\.\.([\\/]|$)/.test(v);
@@ -185,7 +186,7 @@ const CSS_FETCH = /url\s*\(|image-set|image\s*\(|cross-fade|element\s*\(|express
 function cleanCss(css, ok) {
   const s = String(css).replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?|\\([^\n\r\f0-9a-fA-F])/g, (_m, hex, ch) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd) : ch));
-  if (s.includes('\\') || s.includes('/*') || s.includes('\u0000')) return null;
+  if (/[\\<>\u0000]/.test(s) || s.includes('/*')) return null; // 풀고 나서 꺾쇠가 생기면 </style> 로 빠져나갈 수 있음
   const kept = [];
   const out = s.replace(URL_TOKEN, (m, _q, u) => { if (!ok(u)) return 'none'; kept.push(m); return `\u0000${kept.length - 1}\u0000`; });
   if (CSS_FETCH.test(out)) return null;
